@@ -1,0 +1,80 @@
+import { isFallbackBuildingId, rowMatchesBuilding, sameBuildingId } from './admin-platform-building-match.mjs'
+import { SWEEP_DEFAULT_SITUATION } from './admin-platform-seed.mjs'
+import { loadBuildingSweeps, saveBuildingSweeps } from './admin-platform-store.mjs'
+
+/** 与 PC `adminPlatformStore.sweepsForBuilding` 一致 */
+export function sweepsForBuilding(building = {}) {
+  const all = loadBuildingSweeps()
+  const id = building.id
+  const name = String(building.name || '').trim()
+  const matched = all.filter(
+    (row) => row.buildingId === id || sameBuildingId(row.buildingId, id) || (name && row.estate === name)
+  )
+  if (matched.length) {
+    return matched.filter((row) => !isFallbackBuildingId(row.buildingId) || row.estate === name)
+  }
+  return all
+    .filter((row) => isFallbackBuildingId(row.buildingId))
+    .map((row) => ({
+      ...row,
+      buildingId: id,
+      estate: name,
+      doorNo: row.doorNo === '—' ? '' : row.doorNo,
+      customerName: row.customerName === '—' ? '' : row.customerName
+    }))
+    .filter((row) => row.customerName && row.doorNo)
+}
+export function nextSweepId(rows) {
+  return (Array.isArray(rows) ? rows : []).reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1
+}
+
+export function formatSweepFilledAt(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function situationForDecor(decorStatus) {
+  return SWEEP_DEFAULT_SITUATION[decorStatus] || ''
+}
+
+export function saveSweepsForBuilding(building, rows) {
+  const name = String(building.name || '').trim()
+  const all = loadBuildingSweeps()
+  const others = all.filter((row) => !rowMatchesBuilding(row, building))
+  return saveBuildingSweeps([...(Array.isArray(rows) ? rows : []), ...others])
+}
+export function appendBuildingSweep(building, entry) {
+  const current = sweepsForBuilding(building)
+  const id = nextSweepId(loadBuildingSweeps())
+  const row = {
+    id,
+    buildingId: building.id,
+    estate: building.name,
+    layout: entry.layout,
+    doorNo: entry.doorNo,
+    customerName: entry.customerName,
+    area: entry.area,
+    decorStatus: entry.decorStatus,
+    situation: entry.situation,
+    competitor: entry.competitor,
+    filler: entry.filler,
+    filledAt: entry.filledAt || formatSweepFilledAt()
+  }
+  const next = [row, ...current]
+  const saved = saveSweepsForBuilding(building, next)
+  return { row, saved }
+}
+
+export const SWEEP_CARD_FIELDS = [
+  { key: 'estate', label: '楼盘名称' },
+  { key: 'customerName', label: '姓名' },
+  { key: 'layout', label: '户型' },
+  { key: 'doorNo', label: '门牌号' },
+  { key: 'area', label: '面积㎡' },
+  { key: 'decorStatus', label: '装修状态' },
+  { key: 'situation', label: '现状' },
+  { key: 'filler', label: '填写人' },
+  { key: 'filledAt', label: '填写时间' }
+]

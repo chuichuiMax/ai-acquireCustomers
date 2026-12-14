@@ -20,5 +20,5 @@ test('the profile page does not render retired bio editor', () => {
   assert.match(page, /我的客资/)
   assert.match(page, /需求清单/)
   assert.doesNotMatch(page, /brand-banner/)
-  assert.doesNotMatch(page, /生产记录/)
+  assert.match(page, /生产记录/)
 })

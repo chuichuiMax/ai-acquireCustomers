@@ -1,0 +1,46 @@
+import { sameBuildingId } from './admin-platform-building-match.mjs'
+import { loadPlans } from './admin-platform-store.mjs'
+
+export function planDemoFileName(building = {}) {
+  const name = String(building.name || '楼盘').trim()
+  return `长沙${name}2栋303.PPT`
+}
+
+export function plansForBuilding(building = {}) {
+  const all = loadPlans()
+  const estate = String(building.name || '').trim()
+  const id = building.id
+  const byEstate = all.filter((row) => row.estate === estate)
+  if (byEstate.length) return byEstate
+  return all.filter((row) => sameBuildingId(row.buildingId, id))
+}
+
+export function pickPrimaryPlan(plans) {
+  const list = Array.isArray(plans) ? plans : []
+  return list.find((row) => row.state === '上传成功') || list[0] || null
+}
+
+export function planFileExt(fileName = '') {
+  const match = String(fileName).match(/\.([a-zA-Z0-9]+)$/)
+  return match ? match[1].toUpperCase() : 'PPT'
+}
+
+export function planShareMetaLine(plan = {}) {
+  const who = plan.uploader || '张三'
+  const at = String(plan.uploadedAt || '').trim() || '—'
+  return `上传人：${who} · ${at}`
+}
+
+export function buildPlanShareLink(plan, buildingId, baseUrl = 'https://ai.hi-run.net') {
+  const root = String(baseUrl || '').replace(/\/$/, '')
+  const id = plan && plan.id != null ? plan.id : ''
+  const bid = buildingId != null ? buildingId : ''
+  return `${root}/h5/admin-platform/building-plan?planId=${encodeURIComponent(id)}&buildingId=${encodeURIComponent(bid)}`
+}
+
+export function buildPlanH5DemoLink(plan, building = {}, baseUrl = 'https://ai.hi-run.net') {
+  const root = String(baseUrl || '').replace(/\/$/, '')
+  const name = encodeURIComponent(building.name || plan.estate || '')
+  const file = encodeURIComponent(plan.fileName || '')
+  return `${root}/h5/demo/building-plan?estate=${name}&file=${file}`
+}

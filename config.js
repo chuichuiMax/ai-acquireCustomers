@@ -6,7 +6,7 @@ const TEST_DEVICE_BASE_URL = 'https://ai.hi-run.net'
 const ONLINE_BASE_URL = 'https://ai.hi-run.net'
 // 默认连接线上 API；本地联调可将 isDevelopment 改为 true 并启动本机 api-dev。
 const isDevelopment = false
-const useTestServer = false
+const useTestServer = true
 
 function currentPlatform() {
   // #ifdef MP-WEIXIN

@@ -37,6 +37,60 @@
 			}
 		},
 		{
+			"path": "pages/buildings/buildings",
+			"style": {
+				"navigationBarTitleText": "楼盘管理"
+			}
+		},
+		{
+			"path": "pages/buildings/detail",
+			"style": {
+				"navigationBarTitleText": "楼盘详情"
+			}
+		},
+		{
+			"path": "pages/buildings/construction-info",
+			"style": {
+				"navigationBarTitleText": "施工信息"
+			}
+		},
+		{
+			"path": "pages/buildings/designer-profile",
+			"style": {
+				"navigationBarTitleText": "设计师"
+			}
+		},
+		{
+			"path": "pages/buildings/pm-qualification",
+			"style": {
+				"navigationBarTitleText": "项目经理资质"
+			}
+		},
+		{
+			"path": "pages/buildings/news-create",
+			"style": {
+				"navigationBarTitleText": "新增动态"
+			}
+		},
+		{
+			"path": "pages/buildings/sweep-create",
+			"style": {
+				"navigationBarTitleText": "新增扫楼"
+			}
+		},
+		{
+			"path": "pages/buildings/unit-gallery",
+			"style": {
+				"navigationBarTitleText": "户型图库"
+			}
+		},
+		{
+			"path": "pages/buildings/unit-folder",
+			"style": {
+				"navigationBarTitleText": "户型图库"
+			}
+		},
+		{
 			"path": "pages/materials/materials",
 			"style": {
 				"navigationBarTitleText": "案例"
@@ -100,6 +154,30 @@
 			"path": "pages/mine/enterprise",
 			"style": {
 				"navigationBarTitleText": "企业共享"
+			}
+		},
+		{
+			"path": "pages/mine/encyclopedia",
+			"style": {
+				"navigationBarTitleText": "鸿扬百科"
+			}
+		},
+		{
+			"path": "pages/mine/encyclopedia-file",
+			"style": {
+				"navigationBarTitleText": "文档目录"
+			}
+		},
+		{
+			"path": "pages/mine/encyclopedia-share",
+			"style": {
+				"navigationBarTitleText": "品牌介绍"
+			}
+		},
+		{
+			"path": "pages/mine/encyclopedia-preview",
+			"style": {
+				"navigationBarTitleText": "品牌介绍"
 			}
 		},
 		{

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import { WIKI_FILE_SEED } from '../utils/admin-platform-seed.mjs'
+import {
+  looksLikeWikiFileSeed,
+  normalizeWikiFile,
+  filterWikiFilesByTab,
+  wikiGalleryImages,
+  wikiShareSheetTabs,
+  wikiFileHasOutline
+} from '../utils/encyclopedia-files.mjs'
+
+test('normalizeWikiFile maps server outline fields', () => {
+  const row = normalizeWikiFile({
+    id: 'uuid-1',
+    name: '20260617鸿扬家装基.pdf',
+    type: 'pdf',
+    sourceName: 'orig.pdf',
+    uploader: 'tiechuideUId',
+    uploadedAt: '2026-06-17 10:00:00',
+    outline: { title: '基装', parts: [{ title: '第一章', items: [] }] }
+  })
+  assert.equal(row.id, 'uuid-1')
+  assert.equal(row.type, 'pdf')
+  assert.equal(row.outline.title, '基装')
+})
+
+test('looksLikeWikiFileSeed detects demo fallback only', () => {
+  assert.equal(looksLikeWikiFileSeed(WIKI_FILE_SEED), true)
+  assert.equal(
+    looksLikeWikiFileSeed([{ id: 'real-id', name: '20260617鸿扬家装基.pdf', type: 'pdf' }]),
+    false
+  )
+})
+
+test('gallery file maps images for share tabs', () => {
+  const file = normalizeWikiFile({
+    id: 'g1',
+    name: '测试图库',
+    file_type: 'gallery',
+    outline: {
+      title: '测试图库',
+      images: [
+        { name: '封面', url: '/public/encyclopedia/g1/images/x.png' },
+        { name: 'pending', url: 'pending' }
+      ]
+    }
+  })
+  assert.equal(file.type, 'gallery')
+  assert.equal(wikiGalleryImages(file).length, 2)
+  assert.equal(wikiShareSheetTabs(file).length, 1)
+  assert.equal(wikiFileHasOutline(file), true)
+})
+
+test('filterWikiFilesByTab treats real pdf like PC', () => {
+  const list = [
+    normalizeWikiFile({ id: 'a', name: 'demo.pdf', type: 'pdf' })
+  ]
+  assert.equal(filterWikiFilesByTab(list, 'PDF').length, 1)
+  assert.equal(filterWikiFilesByTab(list, 'Word').length, 0)
+  const mixed = [
+    normalizeWikiFile({ id: 'g', name: '图库', file_type: 'gallery' }),
+    normalizeWikiFile({ id: 'p', name: 'a.pdf', type: 'pdf' })
+  ]
+  assert.equal(filterWikiFilesByTab(mixed, '图库').length, 1)
+})

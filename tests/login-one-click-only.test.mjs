@@ -32,7 +32,7 @@ test('config uses the online API in developer tools and on devices', () => {
       uni: { getSystemInfoSync: () => ({ platform }) }
     })
 
-  assert.equal(baseUrl('devtools'), 'https://ai.hi-run.net')
+  assert.equal(baseUrl('devtools'), 'http://124.232.148.28:8080')
   assert.equal(baseUrl('android'), 'https://ai.hi-run.net')
   assert.equal(baseUrl('ios'), 'https://ai.hi-run.net')
 })

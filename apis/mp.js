@@ -566,6 +566,91 @@ export const mpRequirementListApi = {
 
 export const mpRequirementRecordApi = mpRequirementListApi
 
+/** 楼盘列表：与 PC `/api/estate-buildings` 同源（经 MP JWT 代理） */
+export const mpEstateBuildingApi = {
+  list: (params = {}) => {
+    const query = Object.entries(params)
+      .filter(([, value]) => value !== '' && value != null)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .join('&')
+    const suffix = query ? `?${query}` : ''
+    return request({
+      url: `/api/mp/estate-buildings${suffix}`,
+      silentAuth: true,
+      timeout: 15000
+    })
+  },
+  get: (id) =>
+    request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(id)}`,
+      silentAuth: true,
+      timeout: 15000
+    }),
+  listProjects: (buildingId, params = {}) => {
+    const query = Object.entries(params)
+      .filter(([, value]) => value !== '' && value != null)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .join('&')
+    const suffix = query ? `?${query}` : ''
+    return request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(buildingId)}/projects${suffix}`,
+      silentAuth: true,
+      timeout: 20000
+    })
+  },
+  getDesignerInfo: (params = {}) => {
+    const query = Object.entries(params)
+      .filter(([, value]) => value !== '' && value != null)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .join('&')
+    const suffix = query ? `?${query}` : ''
+    return request({
+      url: `/api/mp/estate-buildings/designer-info${suffix}`,
+      silentAuth: true,
+      timeout: 30000
+    })
+  }
+}
+
+export const mpEmployeeApi = {
+  pmQualification: (employeeId) =>
+    request({
+      url: `/api/mp/employees/${encodeURIComponent(employeeId)}/pm-qualification`,
+      silentAuth: true,
+      timeout: 15000
+    })
+}
+
+/** 鸿扬百科：仅 /api/mp/*（PC /api/encyclopedia/* 不接受 MP JWT，回退只会误导为演示数据） */
+/** PC 管理平台 localStorage 数据集（动态/方案/扫楼等）服务端同步 */
+export const mpAdminPlatformApi = {
+  getBundle: () =>
+    request({
+      url: '/api/mp/admin-platform/bundle',
+      silentAuth: true,
+      timeout: 15000
+    }),
+  putBundle: (bundle) =>
+    request({
+      url: '/api/mp/admin-platform/bundle',
+      method: 'PUT',
+      data: { bundle },
+      silentAuth: true,
+      timeout: 15000
+    })
+}
+
+export const mpEncyclopediaApi = {
+  listFiles: () => request({ url: '/api/mp/encyclopedia/files', silentAuth: true }),
+  createShare: (data) =>
+    request({ url: '/api/mp/encyclopedia/shares', method: 'POST', data, silentAuth: true }),
+  getShare: (shareId) =>
+    request({
+      url: `/api/encyclopedia/shares/${encodeURIComponent(shareId)}`,
+      requiresAuth: false
+    })
+}
+
 export const mpLeadApi = {
   list: (params = {}) => {
     const query = Object.entries(params).filter(([, value]) => value !== '' && value != null)

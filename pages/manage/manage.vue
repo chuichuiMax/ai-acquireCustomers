@@ -58,12 +58,10 @@
         >再次生成</view>
       </view>
     </view>
-    <tab-bar current="manage" />
   </view>
 </template>
 
 <script>
-import TabBar from '../../components/tab-bar.vue'
 import { mpContentApi } from '../../apis/mp'
 import { errorMessage, thumbUrl } from '../../utils/request'
 import { internalPageMixin } from '../../utils/internal-access'
@@ -71,7 +69,6 @@ import { saveActiveGeneration } from '../../utils/active-generation.mjs'
 import { resolveProductionStatusLabel } from '../../utils/manage-production-status.mjs'
 
 export default {
-  components: { TabBar },
   mixins: [internalPageMixin],
   data() {
     return {
@@ -177,7 +174,7 @@ export default {
 .page {
   min-height: 100vh;
   background: #f4f1ee;
-  padding: 16px 16px 90px;
+  padding: 16px 16px 24px;
 }
 .filters {
   display: flex;

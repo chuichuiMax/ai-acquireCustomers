@@ -29,6 +29,14 @@
         <text class="menu-label">需求清单</text>
         <text class="arrow">›</text>
       </view>
+      <view class="menu-row" @click="openRecords">
+        <text class="menu-label">生产记录</text>
+        <text class="arrow">›</text>
+      </view>
+      <view class="menu-row" @click="openEncyclopedia">
+        <text class="menu-label">鸿扬百科</text>
+        <text class="arrow">›</text>
+      </view>
     </view>
 
     <button class="logout" @click="logout">退出登录</button>
@@ -92,6 +100,12 @@ export default {
     },
     openRequirementList() {
       uni.navigateTo({ url: '/pages/mine/requirement-list' })
+    },
+    openRecords() {
+      uni.navigateTo({ url: '/pages/manage/manage' })
+    },
+    openEncyclopedia() {
+      uni.navigateTo({ url: '/pages/mine/encyclopedia' })
     },
     async logout() {
       try {

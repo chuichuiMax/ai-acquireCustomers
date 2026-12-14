@@ -11,7 +11,7 @@ import {
 
 const expectedItems = [
   { key: 'generate', path: '/pages/generate/generate', label: '生产', icon: '/static/tab-bar-icons/generate.png', activeIcon: '/static/tab-bar-icons/generate-active.png' },
-  { key: 'manage', path: '/pages/manage/manage', label: '记录', icon: '/static/tab-bar-icons/manage.png', activeIcon: '/static/tab-bar-icons/manage-active.png' },
+  { key: 'buildings', path: '/pages/buildings/buildings', label: '楼盘', icon: '/static/tab-bar-icons/manage.png', activeIcon: '/static/tab-bar-icons/manage-active.png' },
   { key: 'cover', path: '/pages/cover/cover', label: '生图', icon: '/static/tab-bar-icons/cover.png', activeIcon: '/static/tab-bar-icons/cover-active.png' },
   { key: 'materials', path: '/pages/materials/materials', label: '案例', icon: '/static/tab-bar-icons/materials.png', activeIcon: '/static/tab-bar-icons/materials-active.png' },
   { key: 'mine', path: '/pages/mine/mine', label: '我的', icon: '/static/tab-bar-icons/mine.png', activeIcon: '/static/tab-bar-icons/mine-active.png' }

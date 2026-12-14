@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+
+import {
+  buildEncyclopediaH5Link,
+  buildEncyclopediaMpSharePath,
+  collectEncyclopediaShareParts,
+  collectEncyclopediaShareSheets,
+  encyclopediaDocumentCheckState,
+  encyclopediaSheetKey,
+  toggleEncyclopediaSheetDocumentSelection,
+  encyclopediaPartCheckState,
+  extractShareId,
+  toggleEncyclopediaDocumentSelection,
+  toggleEncyclopediaPartSelection
+} from '../utils/encyclopedia-share.mjs'
+
+test('collectEncyclopediaShareParts keeps only checked chapters', () => {
+  const parts = [
+    {
+      title: '第一部分',
+      items: [
+        { title: 'A', content: 'a' },
+        { title: 'B', content: 'b' }
+      ]
+    }
+  ]
+  const shared = collectEncyclopediaShareParts(parts, ['0-1'], (part) => part.items || [])
+  assert.equal(shared.length, 1)
+  assert.equal(shared[0].items.length, 1)
+  assert.equal(shared[0].items[0].title, 'B')
+})
+
+test('part and document select all toggles', () => {
+  const parts = [
+    { title: '第1部分', items: [{ title: 'A' }, { title: 'B' }] },
+    { title: '第2部分', items: [{ title: 'C' }] }
+  ]
+  const partItems = (part) => part.items || []
+  assert.equal(encyclopediaPartCheckState(0, parts[0], [], partItems), 'none')
+  let selected = toggleEncyclopediaPartSelection(0, parts[0], [], partItems)
+  assert.deepEqual(selected, ['0-0', '0-1'])
+  assert.equal(encyclopediaPartCheckState(0, parts[0], selected, partItems), 'all')
+  selected = toggleEncyclopediaPartSelection(0, parts[0], selected, partItems)
+  assert.deepEqual(selected, [])
+  selected = toggleEncyclopediaDocumentSelection(parts, [], partItems)
+  assert.deepEqual(selected, ['0-0', '0-1', '1-0'])
+  assert.equal(encyclopediaDocumentCheckState(parts, selected, partItems), 'all')
+})
+
+test('collectEncyclopediaShareSheets keeps only checked gallery images', () => {
+  const tabs = [
+    { title: '图1', url: '/public/encyclopedia/a/images/1.png' },
+    { title: '图2', url: '/public/encyclopedia/a/images/2.png' }
+  ]
+  const key = encyclopediaSheetKey(tabs[1], 1)
+  const sheets = collectEncyclopediaShareSheets(tabs, [key])
+  assert.equal(sheets.length, 1)
+  assert.equal(sheets[0].title, '图2')
+  assert.equal(sheets[0].url, '/public/encyclopedia/a/images/2.png')
+  assert.deepEqual(toggleEncyclopediaSheetDocumentSelection(tabs, []), [
+    tabs[0].url,
+    tabs[1].url
+  ])
+})
+
+test('build encyclopedia share links', () => {
+  assert.equal(
+    buildEncyclopediaH5Link('http://124.232.148.28:8080', 'abc'),
+    'http://124.232.148.28:8080/share/encyclopedia/abc'
+  )
+  assert.match(buildEncyclopediaMpSharePath('abc'), /shareId=abc/)
+  assert.equal(extractShareId({ share: { id: 'x1' } }), 'x1')
+})

@@ -12,6 +12,8 @@ const requirement = readFileSync(resolve(root, 'pages/mine/requirement-list.vue'
 test('mine page lists customer leads and requirement list as separate entries', () => {
   assert.match(mine, /我的客资/)
   assert.match(mine, /需求清单/)
+  assert.match(mine, /鸿扬百科/)
+  assert.match(mine, /openRecords/)
   assert.match(mine, /\/pages\/mine\/leads/)
   assert.match(mine, /\/pages\/mine\/requirement-list/)
   assert.doesNotMatch(mine, /customer-assets/)
