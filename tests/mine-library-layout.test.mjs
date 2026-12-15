@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 const pages = [
-  '../pages/mine/works.vue',
-  '../pages/mine/folder.vue'
+  '../subpages/mine/works.vue',
+  '../subpages/mine/folder.vue'
 ]
 
 for (const page of pages) {

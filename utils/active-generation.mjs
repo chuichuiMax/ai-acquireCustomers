@@ -3,24 +3,24 @@ export const WORKSPACE_HOME_PATH = '/pages/generate/generate'
 
 export const WORKSPACE_STAY_ROUTES = new Set([
   'pages/generate/generate',
-  'pages/generate/locked',
-  'pages/generate/result',
+  'subpages/generate/locked',
+  'subpages/generate/result',
   'pages/manage/manage',
   'pages/buildings/buildings',
-  'pages/buildings/detail',
-  'pages/mine/encyclopedia',
-  'pages/mine/encyclopedia-file',
-  'pages/mine/encyclopedia-share',
-  'pages/mine/encyclopedia-preview',
+  'subpages/buildings/detail',
+  'subpages/mine/encyclopedia',
+  'subpages/mine/encyclopedia-file',
+  'subpages/mine/encyclopedia-share',
+  'subpages/mine/encyclopedia-preview',
   'pages/materials/materials',
   'pages/cover/cover',
   'pages/mine/mine',
-  'pages/mine/leads',
-  'pages/mine/lead-detail',
-  'pages/mine/requirement-list',
-  'pages/mine/requirement-list-fill',
-  'pages/mine/works',
-  'pages/mine/uploads',
+  'subpages/mine/leads',
+  'subpages/mine/lead-detail',
+  'subpages/mine/requirement-list',
+  'subpages/mine/requirement-list-fill',
+  'subpages/mine/works',
+  'subpages/mine/uploads',
   'pages/home/home'
 ])
 
@@ -62,7 +62,7 @@ export function clearActiveGeneration() {
 
 export function buildLockedPath(session) {
   if (!session || !session.taskId) return ''
-  return `/pages/generate/locked?task_id=${encodeURIComponent(session.taskId)}&service_entry=${encodeURIComponent(
+  return `/subpages/generate/locked?task_id=${encodeURIComponent(session.taskId)}&service_entry=${encodeURIComponent(
     session.serviceEntry || ''
   )}`
 }

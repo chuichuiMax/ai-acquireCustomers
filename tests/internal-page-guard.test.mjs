@@ -5,8 +5,8 @@ import { resolve } from 'node:path'
 
 const internalPages = [
   'pages/generate/generate.vue',
-  'pages/generate/locked.vue',
-  'pages/generate/result.vue',
+  'subpages/generate/locked.vue',
+  'subpages/generate/result.vue',
   'pages/manage/manage.vue',
   'pages/cover/cover.vue',
   'pages/materials/materials.vue',

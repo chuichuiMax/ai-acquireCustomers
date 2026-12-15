@@ -1,4 +1,4 @@
-export const REQUIREMENT_FILL_ROUTE = 'pages/mine/requirement-list-fill'
+export const REQUIREMENT_FILL_ROUTE = 'subpages/mine/requirement-list-fill'
 
 function launchQueryString(options = {}) {
   const chunks = []

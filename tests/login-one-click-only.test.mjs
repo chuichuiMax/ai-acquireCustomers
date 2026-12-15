@@ -24,7 +24,7 @@ test('login page exposes employee code login and the employee-only notice', () =
   assert.match(pagesConfig, /"navigationBarTitleText": "登录"/)
 })
 
-test('config uses the online API in developer tools and on devices', () => {
+test('config uses the production API in developer tools and on devices', () => {
   const script = config.replace(/^import .*$/gm, '').replace(/^export /gm, '')
   const baseUrl = (platform) =>
     runInNewContext(`${script}\nBASE_URL`, {
@@ -32,7 +32,7 @@ test('config uses the online API in developer tools and on devices', () => {
       uni: { getSystemInfoSync: () => ({ platform }) }
     })
 
-  assert.equal(baseUrl('devtools'), 'http://124.232.148.28:8080')
+  assert.equal(baseUrl('devtools'), 'https://ai.hi-run.net')
   assert.equal(baseUrl('android'), 'https://ai.hi-run.net')
   assert.equal(baseUrl('ios'), 'https://ai.hi-run.net')
 })

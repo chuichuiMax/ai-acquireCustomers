@@ -81,12 +81,70 @@ export function appendUnitGalleryImages(entries) {
   return saveUnitGalleryImages(all)
 }
 
-export function buildUnitGalleryH5ShareLink(building = {}, folder = {}, imageIds = [], baseUrl = 'https://ai.hi-run.net') {
-  const root = String(baseUrl || '').replace(/\/$/, '')
-  const bid = building.id != null ? String(building.id) : ''
-  const fid = folder.id != null ? String(folder.id) : ''
-  const ids = (Array.isArray(imageIds) ? imageIds : []).map((id) => encodeURIComponent(id)).join(',')
-  return `${root}/h5/demo/building-unit-gallery?buildingId=${encodeURIComponent(bid)}&folderId=${encodeURIComponent(fid)}&imageIds=${ids}`
+/** 与 PC `BuildingUnitFolderView.shareImagePath`：分享落库需 `/public/` 或小程序封面上传地址 */
+export function unitGalleryShareImagePath(url) {
+  const raw = String(url || '').trim().split('?')[0].split('#')[0]
+  if (raw.startsWith('/public/')) return raw
+  if (/^\/api\/mp\/content\/covers\/[0-9a-f-]{36}\/file$/i.test(raw)) return raw
+  try {
+    if (/^https?:\/\//i.test(raw)) {
+      const { pathname } = new URL(raw)
+      if (pathname.startsWith('/public/')) return pathname
+      if (/^\/api\/mp\/content\/covers\/[0-9a-f-]{36}\/file$/i.test(pathname)) return pathname
+    }
+  } catch {
+    return ''
+  }
+  return ''
+}
+
+function unitGalleryToShareSheet(item) {
+  if (!item || typeof item !== 'object') return null
+  const url = unitGalleryShareImagePath(item.url)
+  if (!url) return null
+  const materialType = String(item.materialType || '').trim()
+  return {
+    title: String(item.name || '').trim() || '图片',
+    url,
+    material_type: materialType || undefined
+  }
+}
+
+export function buildUnitGallerySheetGroups(picked) {
+  const rows = Array.isArray(picked) ? picked : []
+  return UNIT_GALLERY_MATERIAL_TABS.map((label) => ({
+    label,
+    sheets: rows
+      .filter((item) => item.materialType === label)
+      .map(unitGalleryToShareSheet)
+      .filter(Boolean)
+  })).filter((group) => group.sheets.length)
+}
+
+/** 与 PC 户型图库 `encyclopediaApi.createShare` 请求体一致 */
+export function buildUnitGallerySharePayload(building = {}, folder = {}, picked = [], unitLabel = '') {
+  const sheetGroups = buildUnitGallerySheetGroups(picked)
+  const sheets = sheetGroups.flatMap((group) => group.sheets)
+  const area = folder.area != null && String(folder.area).trim() ? `${folder.area}㎡` : ''
+  const layout = String(unitLabel || folder.remark || '').trim()
+  const buildingName = String(building.name || '').trim()
+  const title =
+    buildingName && area ? `${buildingName}建面${folder.area}㎡` : buildingName || String(folder.name || '').trim() || '户型图库'
+  const heroCaption = [layout, picked[0]?.name].filter(Boolean).join(' · ')
+  return {
+    title,
+    parts: [],
+    sheets,
+    sheet_groups: sheetGroups,
+    unit_gallery: {
+      building_name: buildingName,
+      folder_name: String(folder.name || '').trim(),
+      area,
+      layout,
+      hero_caption: heroCaption
+    },
+    hide_brand: true
+  }
 }
 
 /** 展示名与 UI 稿一致：「1栋202室·236㎡」 */

@@ -40,13 +40,13 @@ test('expired recent share storage is cleared', () => {
 })
 
 test('shared-case path encodes the share id', () => {
-  assert.equal(buildSharedCasePath('case / 123'), '/pages/materials/shared-case?shareId=case%20%2F%20123')
+  assert.equal(buildSharedCasePath('case / 123'), '/subpages/materials/shared-case?shareId=case%20%2F%20123')
 })
 
 test('app and entry pages keep share routing ahead of workspace routing', () => {
   const app = readFileSync(resolve(import.meta.dirname, '../App.vue'), 'utf8')
   const entry = readFileSync(resolve(import.meta.dirname, '../pages/index/index.vue'), 'utf8')
-  const sharedCase = readFileSync(resolve(import.meta.dirname, '../pages/materials/shared-case.vue'), 'utf8')
+  const sharedCase = readFileSync(resolve(import.meta.dirname, '../subpages/materials/shared-case.vue'), 'utf8')
 
   assert.match(app, /shareIdFromLaunch\(options\)/)
   assert.match(app, /requireInternalAccess\(\{ redirect: false \}\)/)
@@ -59,14 +59,14 @@ test('app and entry pages keep share routing ahead of workspace routing', () => 
   assert.match(sharedCase, /saveLastShareId\(this\.shareId\)/)
 })
 
-function loadApp({ route = 'pages/materials/shared-case', shareId = 'case-A', pageOptions, allowed = true, storage = {} } = {}) {
+function loadApp({ route = 'subpages/materials/shared-case', shareId = 'case-A', pageOptions, allowed = true, storage = {} } = {}) {
   const jumps = []
   let checks = 0
   let page = { route, options: pageOptions || { shareId } }
   const context = {
     isRequirementListGuestLaunch,
     buildRequirementListGuestPath,
-    REQUIREMENT_FILL_ROUTE: 'pages/mine/requirement-list-fill',
+    REQUIREMENT_FILL_ROUTE: 'subpages/mine/requirement-list-fill',
     resolveAllowedShowUrl,
     getActiveGeneration: () => storage.mp_active_generation || null,
     errorMessage: (error) => error.message || '验证失败',
@@ -114,7 +114,7 @@ function loadCasePage(app, route) {
 }
 
 for (const scene of [1001, 1089]) {
-  for (const route of ['pages/materials/materials', 'pages/materials/shared-case']) {
+  for (const route of ['pages/materials/materials', 'subpages/materials/shared-case']) {
     test(`validated user reopening ${route} through scene ${scene} enters home`, async () => {
       const app = loadApp({ route })
       await app.show({ scene, path: route, query: {} })
@@ -126,25 +126,25 @@ for (const scene of [1001, 1089]) {
 
 test('a normal case entry ignores retained share parameters after identity validation', async () => {
   const app = loadApp()
-  await app.show({ scene: 1089, path: 'pages/materials/shared-case', query: { shareId: 'case-A' } })
+  await app.show({ scene: 1089, path: 'subpages/materials/shared-case', query: { shareId: 'case-A' } })
   assert.deepEqual(app.jumps, ['/pages/generate/generate'])
   assert.equal(app.checks, 1)
 })
 
 test('a visitor reopening a viewed case keeps the existing public case behavior', async () => {
   const app = loadApp({ allowed: false, storage: { last_owner_share: { shareId: 'case-A', savedAt: Date.now() } } })
-  await app.show({ scene: 1089, path: 'pages/materials/shared-case', query: {} })
+  await app.show({ scene: 1089, path: 'subpages/materials/shared-case', query: {} })
   assert.deepEqual(app.jumps, [])
 })
 
 test('requirement share card skips employee login while fill page is open', async () => {
   const app = loadApp({
-    route: 'pages/mine/requirement-list-fill',
+    route: 'subpages/mine/requirement-list-fill',
     pageOptions: { share: '1', staff: 'H001', type: 'rough' }
   })
   await app.show({
     scene: 1007,
-    path: 'pages/mine/requirement-list-fill?share=1&staff=H001&type=rough'
+    path: 'subpages/mine/requirement-list-fill?share=1&staff=H001&type=rough'
   })
   assert.deepEqual(app.jumps, [])
   assert.equal(app.checks, 0)
@@ -153,7 +153,7 @@ test('requirement share card skips employee login while fill page is open', asyn
 for (const allowed of [true, false]) {
   test(`a share card keeps its case without internal validation when allowed=${allowed}`, async () => {
     const app = loadApp({ allowed })
-    await app.show({ scene: 1007, path: 'pages/materials/shared-case', query: { shareId: 'case-A' } })
+    await app.show({ scene: 1007, path: 'subpages/materials/shared-case', query: { shareId: 'case-A' } })
     assert.deepEqual(app.jumps, [])
     assert.equal(app.checks, 0)
   })
@@ -161,7 +161,7 @@ for (const allowed of [true, false]) {
 
 test('a second native card leaves opening its target to WeChat even while the old page is present', async () => {
   const app = loadApp()
-  await app.show({ scene: 1008, path: 'pages/materials/shared-case', query: { shareId: 'case-B' } })
+  await app.show({ scene: 1008, path: 'subpages/materials/shared-case', query: { shareId: 'case-B' } })
   assert.deepEqual(app.jumps, [])
 })
 
@@ -172,11 +172,11 @@ test('an earlier identity check cannot redirect a newer share-card entry', async
   await app.show({ scene: 1007, query: { shareId: 'case-B' } })
   finish(true)
   await previous
-  assert.deepEqual(app.jumps, ['/pages/materials/shared-case?shareId=case-B'])
+  assert.deepEqual(app.jumps, ['/subpages/materials/shared-case?shareId=case-B'])
 })
 
 test('normal entry on a generation page keeps the existing generation behavior', async () => {
-  const app = loadApp({ route: 'pages/generate/locked', storage: { mp_active_generation: { taskId: 'task-9' } } })
+  const app = loadApp({ route: 'subpages/generate/locked', storage: { mp_active_generation: { taskId: 'task-9' } } })
   await app.show({ scene: 1089, query: {} })
   assert.deepEqual(app.jumps, [])
 })
@@ -184,12 +184,12 @@ test('normal entry on a generation page keeps the existing generation behavior',
 test('cold neutral entry still restores an active generation task', async () => {
   const app = loadApp({ route: 'pages/index/index', storage: { mp_active_generation: { taskId: 'task-9' } } })
   await app.show({ scene: 1089, path: 'pages/index/index', query: {} })
-  assert.deepEqual(app.jumps, ['/pages/generate/locked?task_id=task-9&service_entry='])
+  assert.deepEqual(app.jumps, ['/subpages/generate/locked?task_id=task-9&service_entry='])
 })
 
 test('a visitor with retained share parameters can view the case before recent-share storage exists', async () => {
   const app = loadApp({ allowed: false })
-  await app.show({ scene: 1089, path: 'pages/materials/shared-case', query: { shareId: 'case-A' } })
+  await app.show({ scene: 1089, path: 'subpages/materials/shared-case', query: { shareId: 'case-A' } })
   assert.deepEqual(app.jumps, [])
 })
 
@@ -211,7 +211,7 @@ test('a cold icon launch ignores cached share history and opens login', async ()
 
 test('a cold ordinary entry carrying an old case path enters home after validation', async () => {
   const app = loadApp({ route: 'pages/index/index' })
-  await app.show({ scene: 1089, path: '/pages/materials/shared-case?shareId=case-A', query: {} })
+  await app.show({ scene: 1089, path: '/subpages/materials/shared-case?shareId=case-A', query: {} })
   assert.deepEqual(app.jumps, ['/pages/generate/generate'])
 })
 
@@ -222,7 +222,7 @@ test('a validation rejection from an older entry cannot replace a new share card
   await app.show({ scene: 1044, query: { shareId: 'case-B' } })
   fail(new Error('old validation failed'))
   await previous
-  assert.deepEqual(app.jumps, ['/pages/materials/shared-case?shareId=case-B'])
+  assert.deepEqual(app.jumps, ['/subpages/materials/shared-case?shareId=case-B'])
 })
 
 test('a stale validation result cannot replace a newly confirmed login', async () => {
@@ -231,7 +231,7 @@ test('a stale validation result cannot replace a newly confirmed login', async (
   assert.deepEqual(app.jumps, [])
 })
 
-for (const route of ['pages/materials/materials', 'pages/materials/shared-case']) {
+for (const route of ['pages/materials/materials', 'subpages/materials/shared-case']) {
   for (const hidesApp of [true, false]) {
     for (const completeAt of ['beforeHide', 'beforeShow', 'afterShow']) {
       test(`preview return on ${route} preserves the page with hidesApp=${hidesApp}, completeAt=${completeAt}`, async () => {
@@ -346,7 +346,7 @@ test('a preview marker cannot suppress normal entry on a new instance of the sam
   app.context.uni.previewImage = () => {}
   app.context.openCaseSystemPage('previewImage', { current: 'image-A', urls: ['image-A'] })
   app.context.app.onHide.call(app.instance)
-  app.context.uni.reLaunch({ url: '/pages/materials/shared-case?shareId=case-B' })
+  app.context.uni.reLaunch({ url: '/subpages/materials/shared-case?shareId=case-B' })
   app.jumps.length = 0
   await app.show({ scene: 1089, query: {} })
   assert.deepEqual(app.jumps, ['/pages/generate/generate'])
@@ -401,5 +401,5 @@ test('a fresh share card still opens its target after a system operation hid the
   app.context.openCaseSystemPage('previewImage', { current: 'image-A', urls: ['image-A'] })
   app.context.app.onHide.call(app.instance)
   await app.show({ scene: 1007, query: { shareId: 'case-B' } })
-  assert.deepEqual(app.jumps, ['/pages/materials/shared-case?shareId=case-B'])
+  assert.deepEqual(app.jumps, ['/subpages/materials/shared-case?shareId=case-B'])
 })

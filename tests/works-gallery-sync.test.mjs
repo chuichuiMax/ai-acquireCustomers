@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 
-const page = readFileSync(new URL('../pages/mine/works.vue', import.meta.url), 'utf8')
+const page = readFileSync(new URL('../subpages/mine/works.vue', import.meta.url), 'utf8')
 const script = page.match(/<script>([\s\S]*?)<\/script>/)[1]
   .replace(/^import .*$/gm, '').replace('export default', 'return')
 

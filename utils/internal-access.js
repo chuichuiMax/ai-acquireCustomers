@@ -35,15 +35,29 @@ function redirectToLogin() {
   safeReLaunch(LOGIN_PATH)
 }
 
+function accessRetryMessage(error) {
+  const status = error && error.statusCode
+  if (status === 404) {
+    return '身份接口不可用，请联系管理员检查服务版本后重试。'
+  }
+  if (status === 401 || status === 403) {
+    return '登录已失效，请重新用工号登录。'
+  }
+  if (status === 500 || status === 502 || status === 503) {
+    return '服务端处理身份失败（多为切换环境后旧登录失效）。请完全关闭小程序后重新打开，并用工号登录；仍失败请联系管理员查看生产 api 日志。'
+  }
+  return `${errorMessage(error)}，请检查网络或稍后重试。`
+}
+
 async function promptAccessRetry(error) {
+  const status = error && error.statusCode
+  const forceRelogin = status === 401 || status === 403
   if (!retryPrompt) {
     retryPrompt = new Promise((resolve, reject) => {
       uni.showModal({
         title: '暂时无法验证员工身份',
-        content: error && error.statusCode === 404
-          ? '身份接口不可用，请联系管理员检查服务版本后重试。'
-          : `${errorMessage(error)}，请检查网络或稍后重试。`,
-        confirmText: '重试',
+        content: accessRetryMessage(error),
+        confirmText: forceRelogin ? '去登录' : '重试',
         showCancel: false,
         success: resolve,
         fail: reject
@@ -51,6 +65,13 @@ async function promptAccessRetry(error) {
     }).finally(() => { retryPrompt = null })
   }
   await retryPrompt
+  if (forceRelogin || status === 500 || status === 502 || status === 503) {
+    setToken('')
+    clearPersistedEmployeeCode()
+    accessEvaluator.clear()
+    redirectToLogin()
+    throw { code: 'INTERNAL_ACCESS_STALE' }
+  }
 }
 
 export function resetInternalAccess() {

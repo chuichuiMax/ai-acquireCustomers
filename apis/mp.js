@@ -1,6 +1,7 @@
 import { downloadMediaToTempFile, publicMediaUrl, getToken, request, setToken, uploadFile } from '../utils/request'
 import { extractEmployeeWorkCode, mergeEmployeeProfile } from '../utils/requirement-list-employee.mjs'
 import { employeeFromMe } from '../utils/internal-access-policy.mjs'
+import { applyPlatformPermissions } from '../utils/platform-permissions.mjs'
 import {
   isImageDesignAnalysisPendingError,
   sanitizeImageDesignPolishPayload
@@ -330,7 +331,9 @@ async function enrichMeEmployeeCode(data, { silentAuth = false } = {}) {
 export const mpMeApi = {
   get: async ({ silentAuth = false } = {}) => {
     const data = await request({ url: '/api/mp/me', timeout: 15000, silentAuth })
-    return enrichMeEmployeeCode(data, { silentAuth })
+    const enriched = await enrichMeEmployeeCode(data, { silentAuth })
+    applyPlatformPermissions(enriched)
+    return enriched
   }
 }
 

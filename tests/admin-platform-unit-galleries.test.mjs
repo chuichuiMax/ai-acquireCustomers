@@ -2,9 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  buildUnitGallerySharePayload,
+  buildUnitGallerySheetGroups,
   formatUnitFolderLabel,
   unitGalleriesForBuilding,
   unitGalleryImageName,
+  unitGalleryShareImagePath,
   unitImageFileLabel,
   unitImageSpaceTag,
   unitGalleryImagesForFolder
@@ -39,4 +42,38 @@ test('demo seed images load for 新芙蓉之都 first folder', () => {
   const images = unitGalleryImagesForFolder(folders[0].id)
   assert.equal(images.length, 2)
   assert.equal(images[0].materialType, '毛坯图')
+})
+
+test('unitGalleryShareImagePath keeps public and mp cover urls', () => {
+  assert.equal(unitGalleryShareImagePath('/public/images/u1/a.jpg'), '/public/images/u1/a.jpg')
+  assert.equal(
+    unitGalleryShareImagePath('http://test/public/images/u1/a.png'),
+    '/public/images/u1/a.png'
+  )
+  assert.match(
+    unitGalleryShareImagePath('/api/mp/content/covers/11111111-1111-4111-8111-111111111111/file'),
+    /^\/api\/mp/
+  )
+  assert.equal(unitGalleryShareImagePath('/static/demo.png'), '')
+})
+
+test('buildUnitGallerySharePayload matches PC share shape', () => {
+  const building = { name: '美信府台', id: 'b1' }
+  const folder = { id: 'f1', name: '1栋1室-43㎡', area: '43' }
+  const picked = [
+    {
+      id: 'i1',
+      materialType: '效果图',
+      name: '客厅效果图',
+      url: '/public/images/u1/living.jpg'
+    }
+  ]
+  const payload = buildUnitGallerySharePayload(building, folder, picked, '三房')
+  assert.equal(payload.hide_brand, true)
+  assert.equal(payload.unit_gallery.building_name, '美信府台')
+  assert.equal(payload.sheets.length, 1)
+  assert.equal(payload.sheet_groups.length, 1)
+  assert.equal(payload.sheet_groups[0].label, '效果图')
+  const groups = buildUnitGallerySheetGroups(picked)
+  assert.deepEqual(groups, payload.sheet_groups)
 })

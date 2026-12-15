@@ -157,9 +157,9 @@ export async function fetchEstateBuildings(listBuildingsApi, query = {}) {
 }
 
 export async function fetchEstateBuildingById(getBuildingApi, id) {
-  const cached = findEstateBuilding(loadBuildingsCached().map(normalizeEstateBuildingRow), id)
-  if (cached) return cached
   if (typeof getBuildingApi !== 'function') {
+    const cached = findEstateBuilding(loadBuildingsCached().map(normalizeEstateBuildingRow), id)
+    if (cached) return cached
     throw new Error('楼盘接口不可用')
   }
   try {
@@ -170,6 +170,8 @@ export async function fetchEstateBuildingById(getBuildingApi, id) {
     }
     return row
   } catch (error) {
+    const cached = findEstateBuilding(loadBuildingsCached().map(normalizeEstateBuildingRow), id)
+    if (cached) return cached
     throw estateFetchError(error)
   }
 }

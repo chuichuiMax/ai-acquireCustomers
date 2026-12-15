@@ -10,15 +10,16 @@
       />
     </view>
     <view class="filters">
-      <picker mode="selector" :range="regionLabels" @change="onRegionChange">
-        <view class="filter-pill">{{ region || '所属区域' }} ▾</view>
-      </picker>
+      <view class="filter-pill" @click="openRegionSheet">{{ region || '所属区域' }} ▾</view>
       <picker mode="selector" :range="attrLabels" @change="onAttrChange">
         <view class="filter-pill">{{ attr || '楼盘属性' }} ▾</view>
       </picker>
       <picker mode="selector" :range="typeLabels" @change="onTypeChange">
         <view class="filter-pill">{{ type || '楼盘类型' }} ▾</view>
       </picker>
+    </view>
+    <view class="list-meta">
+      <text>{{ regionSummary }} · 共 {{ total || items.length }} 个楼盘</text>
     </view>
 
     <scroll-view
@@ -89,6 +90,28 @@
       </view>
     </scroll-view>
 
+    <view v-if="regionOpen" class="region-mask" @click="closeRegionSheet">
+      <view class="region-sheet" @click.stop>
+        <text class="region-sheet-title">所属区域</text>
+        <text class="region-sheet-hint">
+          湖南 {{ hunanCityCount }} 个地级行政区 · 上下滚动选择
+        </text>
+        <scroll-view scroll-y class="region-sheet-list" :show-scrollbar="false">
+          <view
+            v-for="(name, index) in regionChoices"
+            :key="index"
+            class="region-sheet-row"
+            :class="{ active: region === name }"
+            @click="pickRegion(name)"
+          >
+            <text class="region-sheet-name">{{ name || '全部' }}</text>
+            <text v-if="region === name" class="region-sheet-check">✓</text>
+          </view>
+        </scroll-view>
+        <view class="region-sheet-cancel" @click="closeRegionSheet">取消</view>
+      </view>
+    </view>
+
     <tab-bar current="buildings" />
   </view>
 </template>
@@ -99,6 +122,7 @@ import { internalPageMixin } from '../../utils/internal-access'
 import {
   BUILDING_ATTR_OPTIONS,
   BUILDING_REGION_OPTIONS,
+  HUNAN_PREFECTURE_CITIES,
   BUILDING_TYPE_OPTIONS,
   buildingLocationLine,
   buildingPhaseTotal,
@@ -128,10 +152,11 @@ export default {
       page: 1,
       total: 0,
       hasMore: true,
-      regionOptions: BUILDING_REGION_OPTIONS,
+      regionOpen: false,
+      regionChoices: BUILDING_REGION_OPTIONS,
       attrOptions: BUILDING_ATTR_OPTIONS,
       typeOptions: BUILDING_TYPE_OPTIONS,
-      regionLabels: ['全部区域', ...BUILDING_REGION_OPTIONS.filter(Boolean)],
+      hunanCityCount: HUNAN_PREFECTURE_CITIES.length,
       attrLabels: ['全部属性', ...BUILDING_ATTR_OPTIONS.filter(Boolean)],
       typeLabels: ['全部类型', ...BUILDING_TYPE_OPTIONS.filter(Boolean)],
       loading: false,
@@ -140,6 +165,11 @@ export default {
       _kwTimer: null,
       _loadSeq: 0,
       _suppressKeywordWatch: false
+    }
+  },
+  computed: {
+    regionSummary() {
+      return this.region || '全部区域'
     }
   },
   watch: {
@@ -174,7 +204,7 @@ export default {
       const query = {}
       const kw = String(this.keyword || '').trim()
       if (kw) query.keyword = kw
-      if (this.region) query.district = this.region
+      if (this.region) query.city = this.region
       if (this.attr) query.attr = this.attr
       if (this.type) query.type = this.type
       return query
@@ -236,9 +266,20 @@ export default {
         done: done || total / 3
       }
     },
-    onRegionChange(event) {
-      const index = Number(event.detail.value)
-      this.region = index <= 0 ? '' : this.regionOptions[index] || ''
+    openRegionSheet() {
+      this.regionOpen = true
+    },
+    closeRegionSheet() {
+      this.regionOpen = false
+    },
+    pickRegion(name) {
+      const next = name || ''
+      if (next === this.region) {
+        this.closeRegionSheet()
+        return
+      }
+      this.region = next
+      this.closeRegionSheet()
       this.resetAndLoad()
     },
     onAttrChange(event) {
@@ -262,13 +303,13 @@ export default {
     openDetail(item) {
       if (!item || item.id == null) return
       this.cacheBuildingRow(item)
-      uni.navigateTo({ url: `/pages/buildings/detail?id=${encodeURIComponent(item.id)}` })
+      uni.navigateTo({ url: `/subpages/buildings/detail?id=${encodeURIComponent(item.id)}` })
     },
     openConstructionInfo(item) {
       if (!item || item.id == null) return
       this.cacheBuildingRow(item)
       uni.navigateTo({
-        url: `/pages/buildings/construction-info?id=${encodeURIComponent(item.id)}&phase=${encodeURIComponent('在建')}`
+        url: `/subpages/buildings/construction-info?id=${encodeURIComponent(item.id)}&phase=${encodeURIComponent('在建')}`
       })
     }
   }
@@ -290,6 +331,12 @@ export default {
   border-radius: 8px;
   padding: 10px 12px;
   font-size: 14px;
+}
+.list-meta {
+  font-size: 12px;
+  color: #999;
+  margin-bottom: 8px;
+  padding: 0 2px;
 }
 .filters { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .filter-pill {
@@ -469,5 +516,69 @@ export default {
   flex-shrink: 0;
   font-size: 12px;
   color: #be2d22;
+}
+.region-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+}
+.region-sheet {
+  width: 100%;
+  max-height: 72vh;
+  background: #fff;
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(12px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.region-sheet-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #222;
+  text-align: center;
+}
+.region-sheet-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+}
+.region-sheet-list {
+  margin-top: 12px;
+  flex: 1;
+  max-height: 50vh;
+}
+.region-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 8px;
+  border-bottom: 1px solid #f2f2f2;
+}
+.region-sheet-name {
+  font-size: 16px;
+  color: #333;
+}
+.region-sheet-row.active .region-sheet-name {
+  color: #be2d22;
+  font-weight: 600;
+}
+.region-sheet-check {
+  font-size: 16px;
+  color: #be2d22;
+}
+.region-sheet-cancel {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 16px;
+  color: #666;
+  padding: 12px 0 4px;
 }
 </style>

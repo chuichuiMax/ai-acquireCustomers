@@ -108,7 +108,7 @@ export function buildWechatSharePayload(snapshot) {
   return {
     title: snapshot.title || `${snapshot.galleryName || '图库'}案例分享`,
     imageUrl: snapshot.coverLocalPath || snapshot.coverUrl || DEFAULT_CASE_SHARE_COVER,
-    path: `/pages/materials/shared-case?shareId=${encodeURIComponent(snapshot.shareId)}`
+    path: `/subpages/materials/shared-case?shareId=${encodeURIComponent(snapshot.shareId)}`
   }
 }
 

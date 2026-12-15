@@ -1,7 +1,7 @@
 export const LAST_SHARE_ID_KEY = 'last_owner_share'
 export const LAST_SHARE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 export const ENTRY_ROUTE = 'pages/index/index'
-export const SHARED_CASE_ROUTE = 'pages/materials/shared-case'
+export const SHARED_CASE_ROUTE = 'subpages/materials/shared-case'
 export const SHARE_SCENES = new Set([1007, 1008, 1044])
 export const NORMAL_ENTRY_SCENES = new Set([1001, 1089])
 export const CASE_ROUTES = new Set(['pages/materials/materials', SHARED_CASE_ROUTE])
@@ -98,7 +98,7 @@ export function clearCaseSystemAction(owner) {
 
 export function buildSharedCasePath(shareId) {
   if (!shareId) return ''
-  return `/pages/materials/shared-case?shareId=${encodeURIComponent(shareId)}`
+  return `/subpages/materials/shared-case?shareId=${encodeURIComponent(shareId)}`
 }
 
 export function saveLastShareId(shareId, now = Date.now()) {

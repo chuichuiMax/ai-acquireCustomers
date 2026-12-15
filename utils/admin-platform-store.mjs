@@ -236,6 +236,19 @@ export function saveUnitGalleryImages(rows) {
   return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryImages, rows)
 }
 
+const DEFAULT_PLATFORM_SETTINGS = { doorMaskEnabled: true }
+
+export function loadPlatformSettings() {
+  return readRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, DEFAULT_PLATFORM_SETTINGS)
+}
+
+export function savePlatformSettings(settings) {
+  return writeRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, {
+    ...DEFAULT_PLATFORM_SETTINGS,
+    ...(settings || {})
+  })
+}
+
 export function publishBuildingNews(entry, mediaPreviews) {
   const stored = loadBuildingNews()
   const id = entry.id || nextBuildingNewsId(stored)

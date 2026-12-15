@@ -2,6 +2,8 @@ import { employeeFromMe } from './internal-access-policy.mjs'
 
 export const ENCYCLOPEDIA_SHARE_PREVIEW_KEY = 'encyclopedia_mp_share_preview'
 export const ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY = 'encyclopedia_mp_article_preview'
+export const ENCYCLOPEDIA_SHARE_SELECTION_KEY = 'encyclopedia_mp_share_selection'
+export const ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY = 'encyclopedia_mp_open_share_sheet'
 
 export function buildEncyclopediaH5Link(baseUrl, shareId) {
   const root = String(baseUrl || '').replace(/\/$/, '')
@@ -12,7 +14,7 @@ export function buildEncyclopediaH5Link(baseUrl, shareId) {
 
 export function buildEncyclopediaMpSharePath(shareId) {
   const id = String(shareId || '').trim()
-  return id ? `/pages/mine/encyclopedia-share?shareId=${encodeURIComponent(id)}` : '/pages/mine/encyclopedia'
+  return id ? `/subpages/mine/encyclopedia-share?shareId=${encodeURIComponent(id)}` : '/subpages/mine/encyclopedia'
 }
 
 export function encyclopediaPartItemKeys(partIndex, part, partItems) {
@@ -88,6 +90,15 @@ export function collectEncyclopediaShareSheets(tabs, selectedKeys) {
       title: String(sheet.title || '').trim() || '图片',
       url: String(sheet.url).split('?')[0]
     }))
+}
+
+/** 与当前勾选内容绑定的指纹；勾选变化后必须重新 createShare，避免 H5 仍指向旧分享。 */
+export function buildEncyclopediaSharePayloadKey(title, parts, sheets) {
+  return JSON.stringify({
+    title: String(title || '').trim(),
+    parts: Array.isArray(parts) ? parts : [],
+    sheets: Array.isArray(sheets) ? sheets : []
+  })
 }
 
 export function collectEncyclopediaShareParts(parts, selectedKeys, partItems) {

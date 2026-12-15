@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   buildEncyclopediaH5Link,
   buildEncyclopediaMpSharePath,
+  buildEncyclopediaSharePayloadKey,
   collectEncyclopediaShareParts,
   collectEncyclopediaShareSheets,
   encyclopediaDocumentCheckState,
@@ -62,6 +63,12 @@ test('collectEncyclopediaShareSheets keeps only checked gallery images', () => {
     tabs[0].url,
     tabs[1].url
   ])
+})
+
+test('share payload key changes when selected sheets differ', () => {
+  const a = buildEncyclopediaSharePayloadKey('设计师介绍', [], [{ title: 'P1', url: '/public/a.png' }])
+  const b = buildEncyclopediaSharePayloadKey('设计师介绍', [], [{ title: 'P2', url: '/public/b.png' }])
+  assert.notEqual(a, b)
 })
 
 test('build encyclopedia share links', () => {

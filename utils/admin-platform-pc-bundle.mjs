@@ -20,7 +20,8 @@ export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
   'buildingSweeps',
   'unitGalleries',
   'unitGalleryImages',
-  'deletedRowIds'
+  'deletedRowIds',
+  'platformSettings'
 ])
 
 const LIST_DATASETS = ['buildingNews', 'buildingSweeps', 'unitGalleries', 'unitGalleryImages']
@@ -138,6 +139,13 @@ function mergeBundles(local, remote) {
     if (name === 'deletedRowIds') continue
     const left = local?.[name]
     const right = remote?.[name]
+    if (name === 'platformSettings') {
+      merged[name] = {
+        ...(right && typeof right === 'object' ? right : {}),
+        ...(left && typeof left === 'object' ? left : {})
+      }
+      continue
+    }
     if (LIST_DATASETS.includes(name)) {
       if (left == null && right == null) continue
       merged[name] = mergeLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])

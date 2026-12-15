@@ -151,7 +151,7 @@ export default {
         return
       }
       uni.navigateTo({
-        url: `/pages/generate/result?task_id=${taskId}&service_entry=${encodeURIComponent(item.service_entry || '')}`
+        url: `/subpages/generate/result?task_id=${taskId}&service_entry=${encodeURIComponent(item.service_entry || '')}`
       })
     },
     regenerate(item) {
@@ -160,7 +160,7 @@ export default {
       this.regeneratingId = taskId
       saveActiveGeneration(taskId, item.service_entry || '')
       uni.navigateTo({
-        url: `/pages/generate/locked?task_id=${taskId}&service_entry=${encodeURIComponent(
+        url: `/subpages/generate/locked?task_id=${taskId}&service_entry=${encodeURIComponent(
           item.service_entry || ''
         )}&from=manage`
       })
