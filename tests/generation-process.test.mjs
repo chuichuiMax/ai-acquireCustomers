@@ -66,7 +66,7 @@ test('title and cover interrupts pass through without waiting for the user', () 
   assert.equal(shouldAutoPassInterrupt('content_correction'), false)
   assert.equal(shouldAutoPassInterrupt('content_direction'), false)
 
-  const page = readFileSync(resolve(import.meta.dirname, '../pages/generate/locked.vue'), 'utf8')
+  const page = readFileSync(resolve(import.meta.dirname, '../subpages/generate/locked.vue'), 'utf8')
   assert.match(page, /advancePassThrough\(\)/)
   assert.match(page, /shouldAutoPassInterrupt\(type\)/)
   assert.doesNotMatch(page, /请选择最终标题/)
@@ -75,7 +75,7 @@ test('title and cover interrupts pass through without waiting for the user', () 
 })
 
 test('generating page renders the production process instead of a fake progress bar', () => {
-  const page = readFileSync(resolve(import.meta.dirname, '../pages/generate/locked.vue'), 'utf8')
+  const page = readFileSync(resolve(import.meta.dirname, '../subpages/generate/locked.vue'), 'utf8')
   assert.match(page, /generationProcess\.title/)
   assert.match(page, /正在思考\.\.\./)
   assert.match(page, /showDirectStream/)

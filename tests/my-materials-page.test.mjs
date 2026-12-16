@@ -6,8 +6,8 @@ import {
   withStandardMaterialFolders
 } from '../utils/mine-materials-display.mjs'
 
-const uploadsPage = readFileSync(new URL('../pages/mine/uploads.vue', import.meta.url), 'utf8')
-const folderPage = readFileSync(new URL('../pages/mine/folder.vue', import.meta.url), 'utf8')
+const uploadsPage = readFileSync(new URL('../subpages/mine/uploads.vue', import.meta.url), 'utf8')
+const folderPage = readFileSync(new URL('../subpages/mine/folder.vue', import.meta.url), 'utf8')
 
 function pageMethods(source, mpContentApi, uni = {}) {
   const script = source.match(/<script>([\s\S]*?)<\/script>/)[1]

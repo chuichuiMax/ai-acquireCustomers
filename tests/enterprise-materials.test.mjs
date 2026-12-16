@@ -14,11 +14,11 @@ import {
 
 test('enterprise shared page loads batch script gallery from enterprise galleries api', () => {
   const enterprisePage = readFileSync(
-    fileURLToPath(new URL('../pages/mine/enterprise.vue', import.meta.url)),
+    fileURLToPath(new URL('../subpages/mine/enterprise.vue', import.meta.url)),
     'utf8'
   )
   const folderPage = readFileSync(
-    fileURLToPath(new URL('../pages/mine/folder.vue', import.meta.url)),
+    fileURLToPath(new URL('../subpages/mine/folder.vue', import.meta.url)),
     'utf8'
   )
   assert.match(enterprisePage, /galleries\('enterprise'\)/)

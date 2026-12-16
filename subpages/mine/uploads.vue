@@ -67,11 +67,11 @@ export default {
         return
       }
       if (gallery.id === 'works') {
-        uni.navigateTo({ url: '/pages/mine/works' })
+        uni.navigateTo({ url: '/subpages/mine/works' })
         return
       }
       const name = encodeURIComponent(displayMaterialFolderName(gallery))
-      uni.navigateTo({ url: `/pages/mine/folder?folder=${encodeURIComponent(gallery.id)}&name=${name}` })
+      uni.navigateTo({ url: `/subpages/mine/folder?folder=${encodeURIComponent(gallery.id)}&name=${name}` })
     },
     folderCoverUrl(gallery) {
       return mediaUrl(galleryCoverPath(gallery))

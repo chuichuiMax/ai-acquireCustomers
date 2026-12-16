@@ -69,7 +69,7 @@
             >
               <text v-if="selected.includes(sheetSelectKey(sheet, si))">✓</text>
             </view>
-            <image class="image-thumb" :src="mediaUrl(sheet.url)" mode="aspectFill" />
+            <image class="image-thumb" :src="encyclopediaImageUrl(sheet.url)" mode="aspectFill" />
             <text class="image-name">{{ sheet.title }}</text>
           </view>
         </view>
@@ -120,16 +120,18 @@
 <script>
 import { mpEncyclopediaApi, mpMeApi } from '../../apis/mp'
 import { BASE_URL } from '../../config'
-import { errorMessage, mediaUrl } from '../../utils/request'
+import { errorMessage, mediaUrl, publicMediaUrl } from '../../utils/request'
 import { loadWikiFilesCached } from '../../utils/admin-platform-store.mjs'
 import {
   fetchEncyclopediaFiles,
   normalizeWikiFile,
-  wikiShareSheetTabs
+  wikiShareSheetTabs,
+  encyclopediaImageDisplayUrl
 } from '../../utils/encyclopedia-files.mjs'
 import {
   buildEncyclopediaH5Link,
   buildEncyclopediaMpSharePath,
+  buildEncyclopediaSharePayloadKey,
   collectEncyclopediaShareParts,
   collectEncyclopediaShareSheets,
   encyclopediaCheckState,
@@ -138,23 +140,29 @@ import {
   encyclopediaSheetKey,
   encyclopediaSheetKeys,
   ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY,
+  ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY,
   ENCYCLOPEDIA_SHARE_PREVIEW_KEY,
+  ENCYCLOPEDIA_SHARE_SELECTION_KEY,
   extractShareId,
   sharerFromMe,
   toggleEncyclopediaPartSelection
 } from '../../utils/encyclopedia-share.mjs'
-
+import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
+import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
+import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
 const FILE_CACHE_KEY = 'encyclopedia_mp_file_cache'
 
 export default {
   data() {
     return {
+      fileId: '',
       file: null,
       selected: [],
       shareOpen: false,
       shareCreating: false,
       _shareId: '',
-      _shareLink: ''
+      _shareLink: '',
+      _sharePayloadKey: ''
     }
   },
   computed: {
@@ -209,35 +217,38 @@ export default {
   },
   async onLoad(options) {
     const id = options && options.id
-    try {
-      const raw = uni.getStorageSync(FILE_CACHE_KEY)
-      const cached = typeof raw === 'string' ? JSON.parse(raw) : raw
-      if (cached && String(cached.id) === String(id)) this.file = cached
-    } catch {
-      this.file = null
-    }
+    this.fileId = id != null ? String(id) : ''
+    this.resetShareCache()
+    this.selected = []
+    this.hydrateFileFromCache(id)
     if (!this.file) {
-      const fromStore = loadWikiFilesCached()
-        .map(normalizeWikiFile)
-        .find((row) => String(row.id) === String(id))
-      if (fromStore) this.file = fromStore
-    }
-    if (!this.file) {
-      try {
-        const files = await fetchEncyclopediaFiles(() => mpEncyclopediaApi.listFiles())
-        this.file = files.find((row) => String(row.id) === String(id)) || null
-      } catch {
-        /* ignore */
-      }
+      await this.refreshFileFromServer()
     }
     if (!this.file) {
       uni.showToast({ title: '请从列表重新打开', icon: 'none' })
     }
   },
-  onShow() {
+  async onShow() {
+    if (this.fileId) await this.refreshFileFromServer()
     try {
-      if (uni.getStorageSync('encyclopedia_mp_open_share_sheet') === '1') {
-        uni.removeStorageSync('encyclopedia_mp_open_share_sheet')
+      const raw = uni.getStorageSync(ENCYCLOPEDIA_SHARE_SELECTION_KEY)
+      if (raw) {
+        uni.removeStorageSync(ENCYCLOPEDIA_SHARE_SELECTION_KEY)
+        const row = typeof raw === 'string' ? JSON.parse(raw) : raw
+        const fileId = this.file && this.file.id
+        if (
+          row &&
+          fileId != null &&
+          String(row.fileId) === String(fileId) &&
+          Array.isArray(row.keys) &&
+          row.keys.length
+        ) {
+          this.selected = [...row.keys]
+          this.resetShareCache()
+        }
+      }
+      if (uni.getStorageSync(ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY) === '1') {
+        uni.removeStorageSync(ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY)
         if (this.hasShareSelection) this.openShareSheet()
       }
     } catch {
@@ -246,19 +257,64 @@ export default {
   },
   onShareAppMessage() {
     const title = this.pageTitle || '鸿扬百科'
-    if (this._shareId) {
-      return {
-        title,
-        path: buildEncyclopediaMpSharePath(this._shareId)
-      }
-    }
-    const id = this.file && this.file.id
-    return {
+    const { sheets } = this.buildSharePayload()
+    const imageUrl =
+      estateWechatShareImageUrl(encyclopediaShareCoverUrl(sheets, publicMediaUrl)) ||
+      DEFAULT_CASE_SHARE_COVER
+    const wechatPayload = (shareId) => ({
       title,
-      path: id != null ? `/pages/mine/encyclopedia-file?id=${encodeURIComponent(id)}` : '/pages/mine/encyclopedia'
+      path: buildEncyclopediaMpSharePath(shareId),
+      imageUrl
+    })
+    if (this._shareId) return wechatPayload(this._shareId)
+    // 与案例库一致：等 createShare 完成后再带 shareId，禁止分享内部 encyclopedia-file 路径。
+    const pending = wechatPayload('')
+    return {
+      ...pending,
+      promise: this.ensureShareCreated().then((ok) => {
+        if (ok && this._shareId) return wechatPayload(this._shareId)
+        uni.showToast({ title: '分享准备失败，请重试', icon: 'none' })
+        return null
+      })
     }
   },
   methods: {
+    hydrateFileFromCache(id) {
+      try {
+        const raw = uni.getStorageSync(FILE_CACHE_KEY)
+        const cached = typeof raw === 'string' ? JSON.parse(raw) : raw
+        if (cached && String(cached.id) === String(id)) this.file = normalizeWikiFile(cached)
+      } catch {
+        this.file = null
+      }
+      if (!this.file) {
+        const fromStore = loadWikiFilesCached()
+          .map(normalizeWikiFile)
+          .find((row) => String(row.id) === String(id))
+        if (fromStore) this.file = fromStore
+      }
+    },
+    async refreshFileFromServer() {
+      if (!this.fileId) return
+      try {
+        const files = await fetchEncyclopediaFiles(() => mpEncyclopediaApi.listFiles())
+        const fresh = files.find((row) => String(row.id) === String(this.fileId))
+        if (!fresh) return
+        this.file = fresh
+        try {
+          uni.setStorageSync(FILE_CACHE_KEY, JSON.stringify(fresh))
+        } catch {
+          /* ignore */
+        }
+      } catch {
+        /* 保留本地缓存，避免弱网空白 */
+      }
+    },
+    resetShareCache() {
+      this._shareId = ''
+      this._shareLink = ''
+      this._sharePayloadKey = ''
+    },
     partItems(part) {
       if (part.groups && part.groups.length) {
         return part.groups.flatMap((g) => g.items || [])
@@ -273,33 +329,32 @@ export default {
       if (set.has(key)) set.delete(key)
       else set.add(key)
       this.selected = [...set]
-      this._shareId = ''
-      this._shareLink = ''
+      this.resetShareCache()
     },
     partCheckState(pi, part) {
       return encyclopediaPartCheckState(pi, part, this.selected, (row) => this.partItems(row))
     },
     togglePartSelect(pi, part) {
       this.selected = toggleEncyclopediaPartSelection(pi, part, this.selected, (row) => this.partItems(row))
-      this._shareId = ''
-      this._shareLink = ''
+      this.resetShareCache()
     },
     toggleDocumentSelect() {
       const state = encyclopediaCheckState(this.allSelectableKeys, this.selected)
       this.selected = state === 'all' ? [] : [...this.allSelectableKeys]
-      this._shareId = ''
-      this._shareLink = ''
+      this.resetShareCache()
     },
     sheetSelectKey(sheet, index) {
       return encyclopediaSheetKey(sheet, index)
     },
     previewSheet(index) {
-      const urls = this.shareSheetTabs.map((sheet) => mediaUrl(sheet.url)).filter(Boolean)
+      const urls = this.shareSheetTabs.map((sheet) => this.encyclopediaImageUrl(sheet.url)).filter(Boolean)
       if (!urls.length) return
       const current = urls[index] || urls[0]
       uni.previewImage({ urls, current })
     },
-    mediaUrl,
+    encyclopediaImageUrl(url) {
+      return encyclopediaImageDisplayUrl(url, publicMediaUrl, mediaUrl)
+    },
     openChapterPreview(pi, ii, item) {
       if (!item || !this.file) return
       try {
@@ -307,6 +362,7 @@ export default {
           ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY,
           JSON.stringify({
             fileId: this.file.id,
+            selectionKey: this.partKey(pi, ii),
             title: item.title || '',
             content: item.content || ''
           })
@@ -315,7 +371,7 @@ export default {
         /* ignore */
       }
       uni.navigateTo({
-        url: `/pages/mine/encyclopedia-preview?fileId=${encodeURIComponent(this.file.id)}`
+        url: `/subpages/mine/encyclopedia-preview?fileId=${encodeURIComponent(this.file.id)}`
       })
     },
     openShareSheet() {
@@ -324,6 +380,7 @@ export default {
         return
       }
       this.shareOpen = true
+      this.ensureShareCreated()
     },
     buildSharePayload() {
       return {
@@ -337,7 +394,8 @@ export default {
     async ensureShareCreated() {
       const { parts, sheets } = this.buildSharePayload()
       if (!parts.length && !sheets.length) return false
-      if (this._shareId && this._shareLink) return true
+      const payloadKey = buildEncyclopediaSharePayloadKey(this.pageTitle, parts, sheets)
+      if (this._shareId && this._shareLink && this._sharePayloadKey === payloadKey) return true
       this.shareCreating = true
       try {
         const data = await mpEncyclopediaApi.createShare({
@@ -347,6 +405,7 @@ export default {
         })
         this._shareId = extractShareId(data)
         this._shareLink = buildEncyclopediaH5Link(BASE_URL, this._shareId)
+        this._sharePayloadKey = payloadKey
         return Boolean(this._shareId)
       } catch (err) {
         uni.showToast({ title: errorMessage(err) || '生成分享失败', icon: 'none' })
@@ -404,7 +463,7 @@ export default {
       }
       this.closeShareSheet()
       uni.navigateTo({
-        url: '/pages/mine/encyclopedia-share?mode=draft&from=catalog'
+        url: '/subpages/mine/encyclopedia-share?mode=draft&from=catalog'
       })
     }
   }

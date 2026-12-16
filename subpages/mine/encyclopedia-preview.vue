@@ -30,6 +30,8 @@
 import { mpMeApi } from '../../apis/mp'
 import {
   ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY,
+  ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY,
+  ENCYCLOPEDIA_SHARE_SELECTION_KEY,
   sharerFromMe,
   sharerSubtitle
 } from '../../utils/encyclopedia-share.mjs'
@@ -39,6 +41,7 @@ export default {
     return {
       article: null,
       fileId: '',
+      selectionKey: '',
       consultant: { name: '', role: '', branch: '', phone: '' }
     }
   },
@@ -57,6 +60,7 @@ export default {
       const row = typeof raw === 'string' ? JSON.parse(raw) : raw
       if (row && (!this.fileId || String(row.fileId) === String(this.fileId))) {
         this.article = row
+        this.selectionKey = String(row.selectionKey || '').trim()
       }
     } catch {
       this.article = null
@@ -77,7 +81,13 @@ export default {
     },
     shareArticle() {
       try {
-        uni.setStorageSync('encyclopedia_mp_open_share_sheet', '1')
+        if (this.fileId && this.selectionKey) {
+          uni.setStorageSync(
+            ENCYCLOPEDIA_SHARE_SELECTION_KEY,
+            JSON.stringify({ fileId: this.fileId, keys: [this.selectionKey] })
+          )
+        }
+        uni.setStorageSync(ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY, '1')
       } catch {
         /* ignore */
       }
@@ -85,7 +95,7 @@ export default {
         delta: 1,
         fail: () => {
           if (this.fileId) {
-            uni.redirectTo({ url: `/pages/mine/encyclopedia-file?id=${encodeURIComponent(this.fileId)}` })
+            uni.redirectTo({ url: `/subpages/mine/encyclopedia-file?id=${encodeURIComponent(this.fileId)}` })
           }
         }
       })
@@ -95,9 +105,9 @@ export default {
     },
     fallbackCatalog() {
       if (this.fileId) {
-        uni.redirectTo({ url: `/pages/mine/encyclopedia-file?id=${encodeURIComponent(this.fileId)}` })
+        uni.redirectTo({ url: `/subpages/mine/encyclopedia-file?id=${encodeURIComponent(this.fileId)}` })
       } else {
-        uni.redirectTo({ url: '/pages/mine/encyclopedia' })
+        uni.redirectTo({ url: '/subpages/mine/encyclopedia' })
       }
     }
   }

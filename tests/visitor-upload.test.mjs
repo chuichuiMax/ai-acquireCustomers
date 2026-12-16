@@ -10,7 +10,7 @@ function client(statusCode) {
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')
   const context = {
     BASE_URL: 'https://example.test', TOKEN_KEY: 'token',
-    getCurrentPages: () => [{ route: 'pages/materials/shared-case' }],
+    getCurrentPages: () => [{ route: 'subpages/materials/shared-case' }],
     safeReLaunch: path => jumps.push(path),
     uni: {
       getStorageSync: () => token, setStorageSync: (key, value) => { token = value },

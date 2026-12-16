@@ -358,7 +358,7 @@ export default {
       this.stopRunStream()
       clearActiveGeneration()
       uni.redirectTo({
-        url: `/pages/generate/result?task_id=${this.taskId}&service_entry=${encodeURIComponent(this.serviceEntry || '')}`
+        url: `/subpages/generate/result?task_id=${this.taskId}&service_entry=${encodeURIComponent(this.serviceEntry || '')}`
       })
     },
     async restore() {

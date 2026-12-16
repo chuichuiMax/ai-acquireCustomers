@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { runInNewContext } from 'node:vm'
 
-const page = readFileSync(new URL('../pages/materials/shared-case.vue', import.meta.url), 'utf8')
+const page = readFileSync(new URL('../subpages/materials/shared-case.vue', import.meta.url), 'utf8')
 import { caseShareViewData } from '../utils/case-share-view.mjs'
 const content = readFileSync(new URL('../components/case-share-content.vue', import.meta.url), 'utf8')
 const contentComponent = runInNewContext(content.match(/<script>([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm, '').replace('export default', 'globalThis.content =') + '\ncontent', { formatArea: area => `${area}㎡` })
@@ -53,7 +53,7 @@ test('mini-program loads the original sharer contact and dials that number', asy
   const style = fields.find((item) => item.label === '风格')
   assert.equal(style.wide, false)
   assert.equal(component.onShareAppMessage.call(instance).path,
-    '/pages/materials/shared-case?shareId=original-share-token')
+    '/subpages/materials/shared-case?shareId=original-share-token')
   assert.match(content, /v-if="caseInfo\.sharerPhone"[^>]*class="project-field share-phone"[^>]*@click="callSharer"/)
   assert.match(content, /v-if="metaItems\.length \|\| caseInfo\.sharerPhone" class="project-card"/)
   assert.match(content, /<text class="field-value">\{\{ caseInfo\.sharerPhone \}\}<\/text>/)

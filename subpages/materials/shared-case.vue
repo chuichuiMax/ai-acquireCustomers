@@ -120,7 +120,7 @@ export default {
     return {
       title: this.caseInfo.title,
       imageUrl: this.shareCardCoverUrl || this.coverPreviewUrl || this.coverUrl || DEFAULT_CASE_SHARE_COVER,
-      path: `/pages/materials/shared-case?shareId=${encodeURIComponent(this.shareId)}`
+      path: `/subpages/materials/shared-case?shareId=${encodeURIComponent(this.shareId)}`
     }
   },
   methods: {

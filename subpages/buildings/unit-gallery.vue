@@ -1,9 +1,17 @@
 <template>
   <view class="page">
     <view class="panel">
-      <view v-if="folders.length" class="folder-grid">
+      <input
+        class="search"
+        type="text"
+        :value="keyword"
+        placeholder="输入搜索关键词"
+        confirm-type="search"
+        @input="onKeyword"
+      />
+      <view v-if="filteredFolders.length" class="folder-grid">
         <view
-          v-for="folder in folders"
+          v-for="folder in filteredFolders"
           :key="folder.id"
           class="folder-card"
           @click="openFolder(folder)"
@@ -13,8 +21,8 @@
         </view>
       </view>
       <view v-else class="empty">
-        <text class="empty-text">还没有户型图库</text>
-        <text class="empty-hint">请在 PC 楼盘管理创建图库，保存后会同步到小程序</text>
+        <text class="empty-text">{{ keyword.trim() ? '没有匹配的户型图库' : '还没有户型图库' }}</text>
+        <text v-if="!keyword.trim()" class="empty-hint">PC 楼盘管理创建图库后会同步到此；也可下拉刷新</text>
       </view>
     </view>
   </view>
@@ -30,7 +38,9 @@ import {
 import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import {
+  filterUnitGalleryFolders,
   formatUnitFolderLabel,
+  mergeUnitGalleriesFromServer,
   unitGalleriesForBuilding
 } from '../../utils/admin-platform-unit-galleries.mjs'
 
@@ -39,27 +49,43 @@ export default {
     return {
       building: null,
       folders: [],
+      keyword: '',
       unitLabel: '',
       unitId: '',
-      _buildingId: ''
+      _buildingId: '',
+      loading: false
+    }
+  },
+  computed: {
+    filteredFolders() {
+      return filterUnitGalleryFolders(this.folders, this.keyword)
     }
   },
   async onLoad(options) {
     this._buildingId = options && options.id != null ? String(options.id) : ''
     this.unitLabel = options && options.unitLabel ? decodeURIComponent(String(options.unitLabel)) : ''
     this.unitId = options && options.unitId ? decodeURIComponent(String(options.unitId)) : ''
-    await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
-      (bundle) => mpAdminPlatformApi.putBundle(bundle)
-    )
+    await this.syncAndRefresh()
     await this.loadBuilding()
     this.refreshFolders()
     this.syncTitle()
   },
-  onShow() {
+  async onShow() {
+    await this.syncAndRefresh()
     this.refreshFolders()
   },
+  async onPullDownRefresh() {
+    try {
+      await this.syncAndRefresh()
+      this.refreshFolders()
+    } finally {
+      uni.stopPullDownRefresh()
+    }
+  },
   methods: {
+    onKeyword(event) {
+      this.keyword = event.detail.value
+    },
     folderLabel(folder) {
       return formatUnitFolderLabel(folder)
     },
@@ -70,7 +96,32 @@ export default {
       const label = this.unitLabel || '户型'
       uni.setNavigationBarTitle({ title: `${city}·${name}·${label}` })
     },
+    async syncAndRefresh() {
+      await syncAdminPlatformBundle(
+        () => mpAdminPlatformApi.getBundle(),
+        (bundle) => mpAdminPlatformApi.putBundle(bundle)
+      )
+      await this.fetchFoldersFromServer()
+    },
+    async fetchFoldersFromServer() {
+      const id = this._buildingId || (this.building && this.building.id)
+      if (!id || this.loading) return
+      this.loading = true
+      try {
+        const params = {}
+        if (this.unitId) params.unitId = this.unitId
+        const data = await mpEstateBuildingApi.listUnitGalleries(id, params)
+        mergeUnitGalleriesFromServer(id, this.unitId, data?.folders || [])
+      } catch {
+        /* bundle 同步后仍可读本地 */
+      } finally {
+        this.loading = false
+      }
+    },
     refreshFolders() {
+      if (!this.building && this._buildingId) {
+        this.building = { id: this._buildingId, name: '' }
+      }
       if (!this.building) {
         this.folders = []
         return
@@ -94,7 +145,7 @@ export default {
       if (!folder || !this.building) return
       uni.navigateTo({
         url:
-          `/pages/buildings/unit-folder?id=${encodeURIComponent(this.building.id)}` +
+          `/subpages/buildings/unit-folder?id=${encodeURIComponent(this.building.id)}` +
           `&folderId=${encodeURIComponent(folder.id)}` +
           `&unitLabel=${encodeURIComponent(this.unitLabel || '')}`
       })
@@ -114,19 +165,30 @@ export default {
   min-height: calc(100vh - 36px);
   background: #fff;
   border-radius: 12px;
-  padding: 28px 20px 40px;
+  padding: 20px 16px 40px;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.06);
+}
+.search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 20px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: #f5f5f5;
+  border-radius: 8px;
 }
 .folder-grid {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 32px 12px;
+  gap: 16px;
 }
 .folder-card {
-  width: 30%;
-  min-width: 88px;
-  max-width: 120px;
+  width: calc(50% - 8px);
+  box-sizing: border-box;
+  padding: 16px 12px 14px;
+  background: #fafafa;
+  border-radius: 12px;
+  border: 1px solid #eee;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -150,11 +212,12 @@ export default {
   background: #f5b942;
 }
 .folder-name {
-  font-size: 11px;
+  font-size: 12px;
   color: #333;
   text-align: center;
   line-height: 1.45;
   word-break: break-all;
+  width: 100%;
 }
 .empty {
   padding: 48px 16px;

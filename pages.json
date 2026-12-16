@@ -19,18 +19,6 @@
 			}
 		},
 		{
-			"path": "pages/generate/locked",
-			"style": {
-				"navigationBarTitleText": "内容生成"
-			}
-		},
-		{
-			"path": "pages/generate/result",
-			"style": {
-				"navigationBarTitleText": "生成结果"
-			}
-		},
-		{
 			"path": "pages/manage/manage",
 			"style": {
 				"navigationBarTitleText": "生产记录"
@@ -49,64 +37,9 @@
 			}
 		},
 		{
-			"path": "pages/buildings/detail",
-			"style": {
-				"navigationBarTitleText": "楼盘详情"
-			}
-		},
-		{
-			"path": "pages/buildings/construction-info",
-			"style": {
-				"navigationBarTitleText": "施工信息"
-			}
-		},
-		{
-			"path": "pages/buildings/designer-profile",
-			"style": {
-				"navigationBarTitleText": "设计师"
-			}
-		},
-		{
-			"path": "pages/buildings/pm-qualification",
-			"style": {
-				"navigationBarTitleText": "项目经理资质"
-			}
-		},
-		{
-			"path": "pages/buildings/news-create",
-			"style": {
-				"navigationBarTitleText": "新增动态"
-			}
-		},
-		{
-			"path": "pages/buildings/sweep-create",
-			"style": {
-				"navigationBarTitleText": "新增扫楼"
-			}
-		},
-		{
-			"path": "pages/buildings/unit-gallery",
-			"style": {
-				"navigationBarTitleText": "户型图库"
-			}
-		},
-		{
-			"path": "pages/buildings/unit-folder",
-			"style": {
-				"navigationBarTitleText": "户型图库"
-			}
-		},
-		{
 			"path": "pages/materials/materials",
 			"style": {
 				"navigationBarTitleText": "案例"
-			}
-		},
-		{
-			"path": "pages/materials/shared-case",
-			"style": {
-				"navigationBarTitleText": "案例分享",
-				"disableScroll": true
 			}
 		},
 		{
@@ -122,77 +55,201 @@
 			}
 		},
 		{
-			"path": "pages/mine/works",
-			"style": {
-				"navigationBarTitleText": "我的作品"
-			}
-		},
-
-		{
-			"path": "pages/mine/leads",
-			"style": { "navigationBarTitleText": "我的客资", "enablePullDownRefresh": true }
-		},
-		{
-			"path": "pages/mine/requirement-list",
-			"style": { "navigationBarTitleText": "需求清单" }
-		},
-		{
-			"path": "pages/mine/requirement-list-fill",
-			"style": { "navigationBarTitleText": "填写需求清单" }
-		},
-		{
-			"path": "pages/mine/lead-detail",
-			"style": { "navigationBarTitleText": "客资详情" }
-		},
-		{
-			"path": "pages/mine/uploads",
-			"style": {
-				"navigationBarTitleText": "我的素材"
-			}
-		},
-		{
-			"path": "pages/mine/folder",
-			"style": {
-				"navigationBarTitleText": "图库"
-			}
-		},
-		{
-			"path": "pages/mine/enterprise",
-			"style": {
-				"navigationBarTitleText": "企业共享"
-			}
-		},
-		{
-			"path": "pages/mine/encyclopedia",
-			"style": {
-				"navigationBarTitleText": "鸿扬百科"
-			}
-		},
-		{
-			"path": "pages/mine/encyclopedia-file",
-			"style": {
-				"navigationBarTitleText": "文档目录"
-			}
-		},
-		{
-			"path": "pages/mine/encyclopedia-share",
-			"style": {
-				"navigationBarTitleText": "品牌介绍"
-			}
-		},
-		{
-			"path": "pages/mine/encyclopedia-preview",
-			"style": {
-				"navigationBarTitleText": "品牌介绍"
-			}
-		},
-		{
 			"path": "pages/home/home",
 			"style": {
 				"navigationBarTitleText": "首页"
 			}
 		}
 	],
+	"subPackages": [
+		{
+			"root": "subpages/generate",
+			"pages": [
+				{
+					"path": "locked",
+					"style": {
+						"navigationBarTitleText": "内容生成"
+					}
+				},
+				{
+					"path": "result",
+					"style": {
+						"navigationBarTitleText": "生成结果"
+					}
+				}
+			]
+		},
+		{
+			"root": "subpages/buildings",
+			"pages": [
+				{
+					"path": "detail",
+					"style": {
+						"navigationBarTitleText": "楼盘详情"
+					}
+				},
+				{
+					"path": "construction-info",
+					"style": {
+						"navigationBarTitleText": "施工信息"
+					}
+				},
+				{
+					"path": "designer-profile",
+					"style": {
+						"navigationBarTitleText": "设计师"
+					}
+				},
+				{
+					"path": "pm-qualification",
+					"style": {
+						"navigationBarTitleText": "项目经理资质"
+					}
+				},
+				{
+					"path": "estate-h5-share",
+					"style": {
+						"navigationBarTitleText": "分享"
+					}
+				},
+				{
+					"path": "estate-public-share",
+					"style": {
+						"navigationBarTitleText": "分享"
+					}
+				},
+				{
+					"path": "news-create",
+					"style": {
+						"navigationBarTitleText": "新增动态"
+					}
+				},
+				{
+					"path": "sweep-create",
+					"style": {
+						"navigationBarTitleText": "新增扫楼"
+					}
+				},
+				{
+					"path": "unit-gallery",
+					"style": {
+						"navigationBarTitleText": "户型图库",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "unit-folder",
+					"style": {
+						"navigationBarTitleText": "户型图库"
+					}
+				}
+			]
+		},
+		{
+			"root": "subpages/materials",
+			"pages": [
+				{
+					"path": "shared-case",
+					"style": {
+						"navigationBarTitleText": "案例分享",
+						"disableScroll": true
+					}
+				}
+			]
+		},
+		{
+			"root": "subpages/mine",
+			"pages": [
+				{
+					"path": "works",
+					"style": {
+						"navigationBarTitleText": "我的作品"
+					}
+				},
+				{
+					"path": "leads",
+					"style": {
+						"navigationBarTitleText": "我的客资",
+						"enablePullDownRefresh": true
+					}
+				},
+				{
+					"path": "requirement-list",
+					"style": {
+						"navigationBarTitleText": "需求清单"
+					}
+				},
+				{
+					"path": "requirement-list-fill",
+					"style": {
+						"navigationBarTitleText": "填写需求清单"
+					}
+				},
+				{
+					"path": "lead-detail",
+					"style": {
+						"navigationBarTitleText": "客资详情"
+					}
+				},
+				{
+					"path": "uploads",
+					"style": {
+						"navigationBarTitleText": "我的素材"
+					}
+				},
+				{
+					"path": "folder",
+					"style": {
+						"navigationBarTitleText": "图库"
+					}
+				},
+				{
+					"path": "enterprise",
+					"style": {
+						"navigationBarTitleText": "企业共享"
+					}
+				},
+				{
+					"path": "encyclopedia",
+					"style": {
+						"navigationBarTitleText": "鸿扬百科"
+					}
+				},
+				{
+					"path": "encyclopedia-file",
+					"style": {
+						"navigationBarTitleText": "文档目录"
+					}
+				},
+				{
+					"path": "encyclopedia-share",
+					"style": {
+						"navigationBarTitleText": "品牌介绍"
+					}
+				},
+				{
+					"path": "encyclopedia-preview",
+					"style": {
+						"navigationBarTitleText": "品牌介绍"
+					}
+				}
+			]
+		}
+	],
+	"preloadRule": {
+		"pages/buildings/buildings": {
+			"network": "all",
+			"packages": [
+				"subpages/buildings"
+			]
+		},
+		"pages/mine/mine": {
+			"network": "all",
+			"packages": [
+				"subpages/mine"
+			]
+		}
+	},
 	"globalStyle": {
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "鸿扬AI获客",

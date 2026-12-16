@@ -38,7 +38,7 @@ test('active generation storage saves and clears the in-flight task', () => {
 
 test('unlock on generating page stays put instead of jumping to production', () => {
   assert.equal(
-    resolveAllowedShowUrl('pages/generate/locked', { taskId: 'task-9', serviceEntry: '装修家居' }),
+    resolveAllowedShowUrl('subpages/generate/locked', { taskId: 'task-9', serviceEntry: '装修家居' }),
     ''
   )
   assert.equal(resolveAllowedShowUrl('pages/generate/generate', { taskId: 'task-9' }), '')
@@ -48,13 +48,13 @@ test('unlock on generating page stays put instead of jumping to production', () 
 test('entry after process kill restores the generating page when a task is still active', () => {
   const session = { taskId: 'task-9', serviceEntry: '好评笔记' }
   assert.equal(resolveAllowedShowUrl('pages/index/index', session), buildLockedPath(session))
-  assert.equal(resolveAllowedShowUrl('', session), '/pages/generate/locked?task_id=task-9&service_entry=%E5%A5%BD%E8%AF%84%E7%AC%94%E8%AE%B0')
+  assert.equal(resolveAllowedShowUrl('', session), '/subpages/generate/locked?task_id=task-9&service_entry=%E5%A5%BD%E8%AF%84%E7%AC%94%E8%AE%B0')
   assert.equal(resolveAllowedShowUrl('pages/index/index', null), WORKSPACE_HOME_PATH)
 })
 
 test('app stays on current workspace page after unlock and only restores generation from entry', () => {
   const app = readFileSync(resolve(import.meta.dirname, '../App.vue'), 'utf8')
-  const locked = readFileSync(resolve(import.meta.dirname, '../pages/generate/locked.vue'), 'utf8')
+  const locked = readFileSync(resolve(import.meta.dirname, '../subpages/generate/locked.vue'), 'utf8')
   const entry = readFileSync(resolve(import.meta.dirname, '../pages/index/index.vue'), 'utf8')
 
   assert.match(app, /resolveAllowedShowUrl\(route, getActiveGeneration\(\)\)|resolveAllowedShowUrl\(current, getActiveGeneration\(\)\)/)

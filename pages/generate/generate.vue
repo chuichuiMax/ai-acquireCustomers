@@ -1970,7 +1970,7 @@ export default {
         saveActiveGeneration(data.task_id, this.serviceEntry)
         this.pendingDraftReset = true
         uni.navigateTo({
-          url: `/pages/generate/locked?task_id=${data.task_id}&service_entry=${encodeURIComponent(this.serviceEntry)}`
+          url: `/subpages/generate/locked?task_id=${data.task_id}&service_entry=${encodeURIComponent(this.serviceEntry)}`
         })
       } catch (error) {
         uni.showToast({ title: errorMessage(error), icon: 'none' })

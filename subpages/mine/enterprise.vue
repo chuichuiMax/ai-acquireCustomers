@@ -59,7 +59,7 @@ export default {
     openGallery(gallery) {
       if (!gallery || !gallery.id) return
       const name = encodeURIComponent(gallery.name || '毛坯房图库')
-      uni.navigateTo({ url: `/pages/mine/folder?scope=enterprise&category=${encodeURIComponent(gallery.id)}&name=${name}` })
+      uni.navigateTo({ url: `/subpages/mine/folder?scope=enterprise&category=${encodeURIComponent(gallery.id)}&name=${name}` })
     },
     folderCoverUrl(gallery) {
       return mediaUrl(galleryCoverPath(gallery))

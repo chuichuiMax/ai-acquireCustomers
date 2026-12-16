@@ -90,22 +90,22 @@ export default {
       }
     },
     openMaterials() {
-      uni.navigateTo({ url: '/pages/mine/uploads' })
+      uni.navigateTo({ url: '/subpages/mine/uploads' })
     },
     openEnterprise() {
-      uni.navigateTo({ url: '/pages/mine/enterprise' })
+      uni.navigateTo({ url: '/subpages/mine/enterprise' })
     },
     openLeads() {
-      uni.navigateTo({ url: '/pages/mine/leads' })
+      uni.navigateTo({ url: '/subpages/mine/leads' })
     },
     openRequirementList() {
-      uni.navigateTo({ url: '/pages/mine/requirement-list' })
+      uni.navigateTo({ url: '/subpages/mine/requirement-list' })
     },
     openRecords() {
       uni.navigateTo({ url: '/pages/manage/manage' })
     },
     openEncyclopedia() {
-      uni.navigateTo({ url: '/pages/mine/encyclopedia' })
+      uni.navigateTo({ url: '/subpages/mine/encyclopedia' })
     },
     async logout() {
       try {

@@ -2,11 +2,16 @@ import { buildingIdOf, isFallbackBuildingId, sameBuildingId } from './admin-plat
 import {
   loadUnitGalleries,
   loadUnitGalleryImages,
+  loadUnitGalleryLinks,
   saveUnitGalleries,
-  saveUnitGalleryImages
+  saveUnitGalleryImages,
+  saveUnitGalleryLinks
 } from './admin-platform-store.mjs'
+import { mediaUrl, publicMediaUrl } from './request.js'
 
 export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图']
+
+export const UNIT_GALLERY_FOLDER_TABS = [...UNIT_GALLERY_MATERIAL_TABS, '链接']
 
 /** 与 PC `BuildingUnitFolderView` 空间选项一致 */
 export const UNIT_GALLERY_SPACES = [
@@ -89,6 +94,100 @@ export function buildUnitGalleryH5ShareLink(building = {}, folder = {}, imageIds
   return `${root}/h5/demo/building-unit-gallery?buildingId=${encodeURIComponent(bid)}&folderId=${encodeURIComponent(fid)}&imageIds=${ids}`
 }
 
+/** 与 PC `BuildingUnitFolderView.shareImagePath` 一致：百科分享只接受 `/public/` 路径 */
+export function unitGalleryShareImagePath(url) {
+  const raw = String(url || '').split('?')[0].split('#')[0]
+  if (raw.startsWith('/public/')) return raw
+  try {
+    if (/^https?:\/\//i.test(raw)) {
+      const { pathname } = new URL(raw)
+      if (pathname.startsWith('/public/')) return pathname
+    }
+  } catch {
+    return raw
+  }
+  return raw
+}
+
+/** 小程序 `<image>` / 预览用：公有路径直链，私有封面 URL 带 access_token */
+export function unitGalleryImageDisplayUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
+  const publicPath = unitGalleryShareImagePath(raw)
+  if (publicPath.startsWith('/public/')) return publicMediaUrl(publicPath)
+  return mediaUrl(raw)
+}
+
+/** 户型图库上传：与 PC `userApi.uploadImage` 返回字段一致，并兼容旧版 uploadCover */
+export function pickUnitGalleryUploadUrl(payload) {
+  let body = payload
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body)
+    } catch {
+      return ''
+    }
+  }
+  if (!body || typeof body !== 'object') return ''
+  const asset = body.asset || (body.data && body.data.asset)
+  return String(
+    body.image_url ||
+      body.url ||
+      body.path ||
+      (asset && (asset.image_url || asset.public_url || asset.file_url)) ||
+      (body.data && (body.data.image_url || body.data.url)) ||
+      ''
+  ).trim()
+}
+
+/** 保存到图库记录时优先保留可分享的 `/public/` 相对路径 */
+export function normalizeUnitGalleryStoredUrl(url) {
+  const publicPath = unitGalleryShareImagePath(url)
+  if (publicPath.startsWith('/public/')) return publicPath
+  return String(url || '').trim()
+}
+
+export function normalizeUnitGalleryLinkUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `https://${raw.replace(/^\/+/, '')}`
+}
+
+export function filterUnitGalleryFolders(folders, keyword) {
+  const rows = Array.isArray(folders) ? folders : []
+  const q = String(keyword || '').trim().toLowerCase()
+  if (!q) return rows
+  return rows.filter((row) => [row.name, row.remark].join(' ').toLowerCase().includes(q))
+}
+
+/** 勾选户型图 → `mpEncyclopediaApi.createShare` 请求体（与 PC `shareSelected` 一致） */
+export function buildUnitGallerySharePayload(building = {}, folder = {}, picked = [], unitLabel = '') {
+  const images = Array.isArray(picked) ? picked : []
+  const sheets = images
+    .map((item) => ({
+      title: String(item.name || unitImageFileLabel(item) || '图片').trim() || '图片',
+      url: unitGalleryShareImagePath(item.url)
+    }))
+    .filter((sheet) => sheet.url && sheet.url.startsWith('/public/'))
+  const tab = String(images[0]?.materialType || '').trim()
+  const folderLabel = String(folder.name || formatUnitFolderLabel(folder) || '').trim()
+  const title = [
+    String(building.name || '').trim(),
+    folderLabel,
+    tab,
+    String(unitLabel || '').trim()
+  ]
+    .filter(Boolean)
+    .join('-')
+  return {
+    title: title || '户型图库',
+    parts: [],
+    sheets
+  }
+}
+
 /** 展示名与 UI 稿一致：「1栋202室·236㎡」 */
 export function formatUnitFolderLabel(folder = {}) {
   const name = String(folder.name || '').trim()
@@ -125,7 +224,63 @@ export function unitGalleriesForBuilding(building = {}, unitId = '') {
 export function unitGalleryImagesForFolder(folderId) {
   const id = String(folderId ?? '')
   if (!id) return []
-  return loadUnitGalleryImages().filter((row) => String(row.folderId) === id)
+  return loadUnitGalleryImages()
+    .filter((row) => String(row.folderId) === id)
+    .map((row) => ({
+      ...row,
+      url: normalizeUnitGalleryStoredUrl(row.url)
+    }))
+}
+
+/** 将服务端该文件夹图片合并进本地 unitGalleryImages（与案例库拉服务端列表类似） */
+export function mergeUnitGalleryImagesFromServer(folderId, serverRows) {
+  const fid = String(folderId ?? '').trim()
+  if (!fid) return []
+  const remote = (Array.isArray(serverRows) ? serverRows : []).map((row) => ({
+    ...row,
+    url: normalizeUnitGalleryStoredUrl(row.url)
+  }))
+  const others = loadUnitGalleryImages().filter((row) => String(row.folderId) !== fid)
+  saveUnitGalleryImages([...remote, ...others])
+  return remote
+}
+
+export function mergeUnitGalleriesFromServer(buildingId, unitId, serverRows) {
+  const bid = String(buildingId ?? '').trim()
+  if (!bid) return []
+  const uid = String(unitId ?? '').trim()
+  const remote = Array.isArray(serverRows) ? serverRows : []
+  const all = loadUnitGalleries()
+  const others = all.filter((row) => {
+    if (String(row.buildingId) !== bid) return true
+    if (!uid) return false
+    return String(row.unitId || '') !== uid
+  })
+  saveUnitGalleries([...remote, ...others])
+  return remote
+}
+
+export function mergeUnitGalleryLinksFromServer(folderId, serverRows) {
+  const fid = String(folderId ?? '').trim()
+  if (!fid) return []
+  const remote = (Array.isArray(serverRows) ? serverRows : []).map((row) => ({
+    ...row,
+    url: normalizeUnitGalleryLinkUrl(row.url)
+  }))
+  const others = loadUnitGalleryLinks().filter((row) => String(row.folderId) !== fid)
+  saveUnitGalleryLinks([...remote, ...others])
+  return remote
+}
+
+export function unitGalleryLinksForFolder(folderId) {
+  const id = String(folderId ?? '')
+  if (!id) return []
+  return loadUnitGalleryLinks()
+    .filter((row) => String(row.folderId) === id)
+    .map((row) => ({
+      ...row,
+      url: normalizeUnitGalleryLinkUrl(row.url)
+    }))
 }
 
 export function findUnitGalleryFolder(folderId) {
@@ -133,4 +288,11 @@ export function findUnitGalleryFolder(folderId) {
   return loadUnitGalleries().find((row) => String(row.id) === id) || null
 }
 
-export { loadUnitGalleries, loadUnitGalleryImages, saveUnitGalleries, saveUnitGalleryImages }
+export {
+  loadUnitGalleries,
+  loadUnitGalleryImages,
+  loadUnitGalleryLinks,
+  saveUnitGalleries,
+  saveUnitGalleryImages,
+  saveUnitGalleryLinks
+}

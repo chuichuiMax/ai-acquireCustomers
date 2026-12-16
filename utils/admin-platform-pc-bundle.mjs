@@ -20,10 +20,18 @@ export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
   'buildingSweeps',
   'unitGalleries',
   'unitGalleryImages',
-  'deletedRowIds'
+  'unitGalleryLinks',
+  'deletedRowIds',
+  'platformSettings'
 ])
 
-const LIST_DATASETS = ['buildingNews', 'buildingSweeps', 'unitGalleries', 'unitGalleryImages']
+const LIST_DATASETS = [
+  'buildingNews',
+  'buildingSweeps',
+  'unitGalleries',
+  'unitGalleryImages',
+  'unitGalleryLinks'
+]
 
 function readStored(key) {
   try {

@@ -458,7 +458,7 @@ export const UNIT_GALLERY_IMAGE_SEED = [
     materialType: '毛坯图',
     space: '客厅',
     name: 'IMG_20261011_001.jpg-客厅',
-    url: '/static/buildings/master-plan-demo.png',
+    url: '/subpages/buildings/static/master-plan-demo.png',
     uploadedAt: '2026.10.11',
     uploader: '张三'
   },
@@ -469,7 +469,7 @@ export const UNIT_GALLERY_IMAGE_SEED = [
     materialType: '毛坯图',
     space: '主卧',
     name: 'IMG_20261011_002.jpg-主卧',
-    url: '/static/buildings/master-plan-demo.png',
+    url: '/subpages/buildings/static/master-plan-demo.png',
     uploadedAt: '2026.10.11',
     uploader: '张三'
   }

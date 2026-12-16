@@ -4,9 +4,9 @@ const LOCAL_BASE_URL = 'http://127.0.0.1:5050'
 const TEST_BASE_URL = 'http://124.232.148.28:8080'
 const TEST_DEVICE_BASE_URL = 'https://ai.hi-run.net'
 const ONLINE_BASE_URL = 'https://ai.hi-run.net'
-// 默认连接线上 API；本地联调可将 isDevelopment 改为 true 并启动本机 api-dev。
+// 默认连接生产 https://ai.hi-run.net ；本地联调可 isDevelopment=true + useTestServer=true。
 const isDevelopment = false
-const useTestServer = true
+const useTestServer = false
 
 function currentPlatform() {
   // #ifdef MP-WEIXIN

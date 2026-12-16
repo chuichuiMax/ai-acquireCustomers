@@ -205,7 +205,7 @@ export default {
     if (!path) {
       return {
         title: `${item ? item.title : '需求清单'} · 鸿扬家居`,
-        path: '/pages/mine/requirement-list'
+        path: '/subpages/mine/requirement-list'
       }
     }
     return {
@@ -254,7 +254,7 @@ export default {
       const staff = resolveRequirementListUserCode(this.employee) || readPersistedEmployeeCode()
       const staffQuery = staff ? `&staff=${encodeURIComponent(staff)}` : ''
       uni.navigateTo({
-        url: `/pages/mine/requirement-list-fill?type=${encodeURIComponent(item.id)}${staffQuery}`,
+        url: `/subpages/mine/requirement-list-fill?type=${encodeURIComponent(item.id)}${staffQuery}`,
         events: {
           requirementSubmitted: () => {
             this._refreshRecordsOnShow = true
@@ -268,7 +268,7 @@ export default {
     },
     onRecordClick(item) {
       if (!item || !item.id) return
-      uni.navigateTo({ url: `/pages/mine/requirement-list-fill?id=${encodeURIComponent(item.id)}` })
+      uni.navigateTo({ url: `/subpages/mine/requirement-list-fill?id=${encodeURIComponent(item.id)}` })
     },
     async openRecordShare(record) {
       if (!record || !record.id) return

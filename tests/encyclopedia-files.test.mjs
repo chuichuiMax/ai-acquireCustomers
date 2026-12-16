@@ -8,7 +8,10 @@ import {
   filterWikiFilesByTab,
   wikiGalleryImages,
   wikiShareSheetTabs,
-  wikiFileHasOutline
+  wikiFileHasOutline,
+  encyclopediaObjectKeyFromUrl,
+  encyclopediaPublicImagePath,
+  encyclopediaImageDisplayUrl
 } from '../utils/encyclopedia-files.mjs'
 
 test('normalizeWikiFile maps server outline fields', () => {
@@ -32,6 +35,34 @@ test('looksLikeWikiFileSeed detects demo fallback only', () => {
     looksLikeWikiFileSeed([{ id: 'real-id', name: '20260617鸿扬家装基.pdf', type: 'pdf' }]),
     false
   )
+})
+
+test('encyclopedia public images use HTTPS直链 without access_token', () => {
+  assert.equal(
+    encyclopediaPublicImagePath('https://ai.hi-run.net/public/encyclopedia/g1/a.png?x=1'),
+    '/public/encyclopedia/g1/a.png'
+  )
+  assert.equal(
+    encyclopediaPublicImagePath(
+      'https://hongyang01.oss-cn-beijing.aliyuncs.com/encyclopedia/g1/images/a.jpg'
+    ),
+    '/public/encyclopedia/g1/images/a.jpg'
+  )
+  const signed =
+    'https://hongyang01.oss-cn-beijing.aliyuncs.com/encyclopedia/g1/a.jpg?OSSAccessKeyId=x&Expires=1&Signature=y'
+  assert.equal(encyclopediaObjectKeyFromUrl(signed), 'encyclopedia/g1/a.jpg')
+  assert.equal(encyclopediaPublicImagePath(signed), '/public/encyclopedia/g1/a.jpg')
+  assert.equal(
+    encyclopediaImageDisplayUrl(signed, (path) => `https://ai.hi-run.net${path}`, () => ''),
+    'https://ai.hi-run.net/public/encyclopedia/g1/a.jpg'
+  )
+  const url = encyclopediaImageDisplayUrl(
+    '/public/encyclopedia/g1/a.png',
+    (path) => `https://cdn.test${path}`,
+    () => 'https://cdn.test/private?access_token=secret'
+  )
+  assert.equal(url, 'https://cdn.test/public/encyclopedia/g1/a.png')
+  assert.equal(encyclopediaPublicImagePath('pending'), '')
 })
 
 test('gallery file maps images for share tabs', () => {

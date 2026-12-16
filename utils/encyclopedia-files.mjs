@@ -38,6 +38,51 @@ export function filterWikiFilesByTab(list, tab = '全部') {
   return rows
 }
 
+/** 从 /public/、OSS 直链或预签名 URL 提取 encyclopedia 对象 key */
+export function encyclopediaObjectKeyFromUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw || raw === 'pending') return ''
+  const bare = raw.split('?')[0].split('#')[0]
+  if (bare.startsWith('/public/')) {
+    const key = bare.replace(/^\/public\//, '')
+    return key.startsWith('encyclopedia/') ? key : ''
+  }
+  if (bare.startsWith('encyclopedia/')) return bare
+  try {
+    if (/^https?:\/\//i.test(bare)) {
+      const { pathname } = new URL(bare)
+      if (pathname.startsWith('/public/')) {
+        const key = pathname.replace(/^\/public\//, '')
+        return key.startsWith('encyclopedia/') ? key : ''
+      }
+      const objectPath = pathname.replace(/^\//, '')
+      if (objectPath.startsWith('encyclopedia/')) return objectPath
+    }
+  } catch {
+    return ''
+  }
+  return ''
+}
+
+/** MinIO / OSS 百科图在服务端共用 object key，小程序统一走站点 /public/ 前缀 */
+export function encyclopediaPublicImagePath(url) {
+  const key = encyclopediaObjectKeyFromUrl(url)
+  return key ? `/public/${key}` : ''
+}
+
+/**
+ * 小程序 `<image>`：百科图一律经 BASE_URL/public/（微信已配置 ai.hi-run.net），
+ * 避免列表接口返回的 OSS 预签名域名未进小程序合法域名列表导致灰块。
+ */
+export function encyclopediaImageDisplayUrl(url, publicMediaUrl, mediaUrl) {
+  const raw = String(url || '').trim()
+  if (!raw || raw === 'pending') return ''
+  const publicPath = encyclopediaPublicImagePath(url)
+  if (publicPath.startsWith('/public/')) return publicMediaUrl(publicPath)
+  if (/^https?:\/\//i.test(raw)) return raw
+  return typeof mediaUrl === 'function' ? mediaUrl(raw) : ''
+}
+
 /** 与 PC `galleryImageList` 一致 */
 export function wikiGalleryImages(file) {
   const images = file && file.outline && file.outline.images

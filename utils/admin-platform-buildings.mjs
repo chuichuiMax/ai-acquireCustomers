@@ -1,14 +1,42 @@
 import { buildingIdOf, sameBuildingId } from './admin-platform-building-match.mjs'
 import { BUILDING_MASTER_PLANS, BUILDING_PROFILE_DEFAULT, BUILDING_UNIT_SEED } from './admin-platform-seed.mjs'
 
-export const BUILDING_REGION_OPTIONS = ['', '天心区', '岳麓区', '雨花区', '芙蓉区']
+/** 湖南省 14 个地级行政区（楼盘列表「所属区域」筛选） */
+export const HUNAN_PREFECTURE_CITIES = Object.freeze([
+  '长沙市',
+  '株洲市',
+  '湘潭市',
+  '衡阳市',
+  '邵阳市',
+  '岳阳市',
+  '常德市',
+  '张家界市',
+  '益阳市',
+  '郴州市',
+  '永州市',
+  '怀化市',
+  '娄底市',
+  '湘西土家族苗族自治州'
+])
+
+const HUNAN_CITY_SET = new Set(HUNAN_PREFECTURE_CITIES)
+
+export const BUILDING_REGION_OPTIONS = ['', ...HUNAN_PREFECTURE_CITIES]
 export const BUILDING_ATTR_OPTIONS = ['', '重点楼盘', '常规楼盘']
 export const BUILDING_TYPE_OPTIONS = ['', '毛坯', '精装']
 
-export function filterBuildings(list, { keyword = '', region = '', attr = '', type = '' } = {}) {
+export function filterBuildings(list, { keyword = '', region = '', district = '', attr = '', type = '' } = {}) {
   const q = String(keyword || '').trim().toLowerCase()
+  const dist = String(district || '').trim()
   return (Array.isArray(list) ? list : []).filter((row) => {
-    if (region && row.district !== region) return false
+    if (dist) {
+      if (String(row.district || '') !== dist) return false
+      if (region && HUNAN_CITY_SET.has(region) && String(row.city || '') !== region) return false
+    } else if (region) {
+      if (HUNAN_CITY_SET.has(region)) {
+        if (String(row.city || '') !== region) return false
+      } else if (row.district !== region) return false
+    }
     if (attr && row.attr !== attr) return false
     if (type && row.type !== type) return false
     if (!q) return true
@@ -56,9 +84,62 @@ export function buildingProfile(row = {}) {
   }
 }
 
-/** 与 PC `adminPlatformStore.unitsForBuilding` 一致（字符串 buildingId） */
+function normalizeMediaAssetPath(path) {
+  const raw = String(path || '').trim()
+  if (!raw) return ''
+  if (!/^https?:\/\//i.test(raw)) return raw
+  try {
+    const { pathname } = new URL(raw)
+    if (pathname.startsWith('/public/')) return pathname
+  } catch {
+    return raw
+  }
+  return raw
+}
+
+function roomCountLabel(rooms) {
+  const n = Number(rooms) || 0
+  if (n >= 4) return '四居'
+  if (n === 3) return '三居'
+  if (n === 2) return '二居'
+  if (n === 1) return '一居'
+  return '户型'
+}
+
+export const UNIT_MEDIA_TAGS_DEFAULT = ['平面图', '毛坯', '效果', '平面']
+
+/** 与 PC `BuildingDetailView` · `building.floorPlans` 字段一致 */
+export function normalizeFloorPlanUnit(plan = {}, buildingId = '') {
+  const rooms = Number(plan.rooms) || 0
+  let label = String(plan.label || '').trim()
+  if (!label || label === '户型') label = roomCountLabel(rooms)
+  const title = String(plan.title || plan.layout || '户型').trim() || '户型'
+  return {
+    status: plan.status || '在售',
+    mediaTags: Array.isArray(plan.mediaTags) && plan.mediaTags.length ? plan.mediaTags : UNIT_MEDIA_TAGS_DEFAULT,
+    ...plan,
+    buildingId: plan.buildingId ?? buildingId,
+    rooms,
+    label,
+    title,
+    layout: String(plan.layout || title).trim() || title,
+    area: String(plan.area || '').trim(),
+    image: String(plan.image || plan.imageUrl || '').trim()
+  }
+}
+
+/**
+ * 与 PC 一致：优先 API `floorPlans`，否则回退本地 seed。
+ * 可传入楼盘对象（含 floorPlans）或 buildingId。
+ */
 export function unitsForBuilding(buildingOrId) {
+  const building =
+    buildingOrId && typeof buildingOrId === 'object' && !Array.isArray(buildingOrId) ? buildingOrId : null
   const id = String(buildingIdOf(buildingOrId) ?? '')
+  const plans = building?.floorPlans
+  if (Array.isArray(plans) && plans.length) {
+    return plans.map((plan) => normalizeFloorPlanUnit(plan, id))
+  }
   const custom = BUILDING_UNIT_SEED.filter((unit) => sameBuildingId(unit.buildingId, id))
   if (custom.length) return custom
   return BUILDING_UNIT_SEED.filter((unit) => sameBuildingId(unit.buildingId, 0)).map((unit) => ({
@@ -69,7 +150,7 @@ export function unitsForBuilding(buildingOrId) {
 
 /** PC `assetUrl`：将 `/public/...` 拼到 API 根域名 */
 export function resolveAdminPublicAsset(path, baseUrl = '') {
-  const p = String(path || '').trim()
+  const p = normalizeMediaAssetPath(path)
   if (!p) return ''
   if (/^https?:\/\//i.test(p)) return p
   const root = String(baseUrl || '').replace(/\/$/, '')
@@ -78,10 +159,8 @@ export function resolveAdminPublicAsset(path, baseUrl = '') {
   return p
 }
 
-export const UNIT_MEDIA_TAGS_DEFAULT = ['平面图', '毛坯', '效果', '平面']
-
 /** 楼盘相册 · 总平面演示图（与 PC 占位一致，可换楼盘级配置） */
-export const BUILDING_ALBUM_MASTER_PLAN_DEFAULT = '/static/buildings/master-plan-demo.png'
+export const BUILDING_ALBUM_MASTER_PLAN_DEFAULT = '/subpages/buildings/static/master-plan-demo.png'
 
 export const BUILDING_ALBUM_SUB_TABS = ['总平面', '户型图']
 
@@ -102,9 +181,7 @@ export function unitFilterCounts(units) {
   for (const unit of units) counts[unit.label] = (counts[unit.label] || 0) + 1
   return [
     { key: '全部', count: units.length },
-    ...Object.entries(counts)
-      .filter(([, count]) => count > 0)
-      .map(([key, count]) => ({ key, count }))
+    ...Object.entries(counts).map(([key, count]) => ({ key, count }))
   ]
 }
 

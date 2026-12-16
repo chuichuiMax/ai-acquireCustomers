@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { formatDoorNo, maskDoorNoText } from '../utils/door-no-mask.mjs'
+
+test('maskDoorNoText masks 栋/室 digits', () => {
+  assert.equal(maskDoorNoText('金辉楚樾云著5栋1901室'), '金辉楚樾云著*栋***室')
+  assert.equal(maskDoorNoText('1栋202室·236㎡'), '*栋***室·236㎡')
+  assert.equal(formatDoorNo('5栋808'), '*栋***')
+})
+
+test('formatDoorNo respects platform mask and viewer permission', () => {
+  const raw = '新芙蓉之都1栋303室'
+  assert.equal(formatDoorNo(raw, { maskEnabled: false }), raw)
+  assert.equal(formatDoorNo(raw, { maskEnabled: true, canViewPlain: true }), raw)
+  assert.equal(formatDoorNo(raw, { maskEnabled: true, canViewPlain: false }), '新芙蓉之都*栋***室')
+  assert.equal(formatDoorNo('  '), '')
+})

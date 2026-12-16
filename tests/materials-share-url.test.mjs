@@ -71,7 +71,7 @@ test('materials share fab keeps a generous hit area while centering a smaller ic
 
 
 test('the public shared-case page hides WeChat native home navigation', () => {
-  const page = readFileSync(resolve(import.meta.dirname, '../pages/materials/shared-case.vue'), 'utf8')
+  const page = readFileSync(resolve(import.meta.dirname, '../subpages/materials/shared-case.vue'), 'utf8')
 
   assert.match(page, /onShow\(\)\s*\{[\s\S]*?uni\.hideHomeButton/)
 })

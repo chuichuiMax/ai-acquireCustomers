@@ -60,7 +60,7 @@ test('form wizard has six steps and field-based completion', () => {
 })
 
 test('requirement fill page avoids invalid :class object keys', () => {
-  const page = readFileSync(resolve(import.meta.dirname, '../pages/mine/requirement-list-fill.vue'), 'utf8')
+  const page = readFileSync(resolve(import.meta.dirname, '../subpages/mine/requirement-list-fill.vue'), 'utf8')
   assert.match(page, /detailSubmitterName/)
   assert.match(page, /detailSharerName/)
   assert.match(page, /detailSharedAt/)

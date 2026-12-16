@@ -34,7 +34,7 @@
         >
           <view class="card-title-row">
             <text class="card-dot" />
-            <text class="card-title">{{ card.title }}</text>
+            <text class="card-title">{{ projectTitleDisplay(card) }}</text>
           </view>
           <view class="divider" />
 
@@ -75,7 +75,7 @@
 </template>
 
 <script>
-import { mpEstateBuildingApi } from '../../apis/mp'
+import { mpAdminPlatformApi, mpEstateBuildingApi, mpMeApi } from '../../apis/mp'
 import { internalPageMixin } from '../../utils/internal-access'
 import { errorMessage } from '../../utils/request'
 import {
@@ -85,7 +85,13 @@ import {
   maskEstatePhone
 } from '../../utils/estate-construction.mjs'
 import { findEstateBuilding, normalizeEstateBuildingRow } from '../../utils/estate-buildings.mjs'
-import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
+import { loadBuildingsCached, loadPlatformSettings } from '../../utils/admin-platform-store.mjs'
+import { formatDoorNo } from '../../utils/door-no-mask.js'
+import {
+  canPlatformPermission,
+  DOOR_MASK_CONFIG_PERMISSION
+} from '../../utils/platform-permissions.js'
+import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -99,7 +105,8 @@ export default {
       activePhase: '在建',
       projects: [],
       loading: false,
-      loadError: ''
+      loadError: '',
+      doorMaskEnabled: true
     }
   },
   computed: {
@@ -108,6 +115,9 @@ export default {
     },
     phaseCounts() {
       return estatePhaseCounts(this.building || {})
+    },
+    canDoorMaskConfig() {
+      return canPlatformPermission(DOOR_MASK_CONFIG_PERMISSION)
     }
   },
   async onLoad(options) {
@@ -118,9 +128,35 @@ export default {
     }
     this.hydrateBuilding()
     if (!(await this.ensureInternalAccess())) return
+    this.loadDoorMaskSettings()
     await this.loadProjects()
   },
+  async onShow() {
+    if (!this.internalAccessGranted) return
+    this.loadDoorMaskSettings()
+    try {
+      await syncAdminPlatformBundle(
+        () => mpAdminPlatformApi.getBundle(),
+        (bundle) => mpAdminPlatformApi.putBundle(bundle)
+      )
+      await mpMeApi.get({ silentAuth: true })
+    } catch {
+      /* ignore */
+    }
+  },
   methods: {
+    loadDoorMaskSettings() {
+      const settings = loadPlatformSettings()
+      this.doorMaskEnabled = settings.doorMaskEnabled !== false
+    },
+    projectTitleDisplay(card) {
+      const raw = String((card && (card.title || card.address)) || '').trim()
+      const text = formatDoorNo(raw, {
+        maskEnabled: this.doorMaskEnabled,
+        canViewPlain: this.canDoorMaskConfig
+      })
+      return text || '—'
+    },
     hydrateBuilding() {
       try {
         const raw = uni.getStorageSync(BUILDING_ROW_CACHE_KEY)
@@ -181,7 +217,7 @@ export default {
       const name = encodeURIComponent(person.designerApiName)
       const store = encodeURIComponent(person.designerApiStore || person.store || '')
       uni.navigateTo({
-        url: `/pages/buildings/designer-profile?name=${name}&store=${store}`
+        url: `/subpages/buildings/designer-profile?name=${name}&store=${store}`
       })
     },
     openManagerQual(card) {
@@ -193,7 +229,7 @@ export default {
       }
       const title = encodeURIComponent(manager.name || '项目经理')
       uni.navigateTo({
-        url: `/pages/buildings/pm-qualification?employeeId=${encodeURIComponent(employeeId)}&title=${title}`
+        url: `/subpages/buildings/pm-qualification?employeeId=${encodeURIComponent(employeeId)}&title=${title}`
       })
     },
     async loadProjects() {
@@ -209,7 +245,12 @@ export default {
         this.projects = Array.isArray(data?.projects) ? data.projects : []
       } catch (err) {
         this.projects = []
-        this.loadError = (err && err.message) || errorMessage(err) || '加载失败'
+        const status = err && (err.statusCode || err.status)
+        if (status === 404) {
+          this.loadError = '生产环境尚未发布施工信息接口，请联系运维更新 api 服务'
+        } else {
+          this.loadError = (err && err.message) || errorMessage(err) || '加载失败'
+        }
       } finally {
         this.loading = false
       }
@@ -222,7 +263,7 @@ export default {
 .page {
   min-height: 100vh;
   background: #f4f1ee;
-  padding: 12px 12px 24px;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom));
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

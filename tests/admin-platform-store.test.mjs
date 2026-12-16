@@ -30,6 +30,7 @@ test('admin platform storage keys match PC adminPlatformStore', () => {
   assert.equal(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweeps, 'cs-admin-platform-building-sweeps-v1')
   assert.equal(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleries, 'cs-admin-platform-unit-galleries-v1')
   assert.equal(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryImages, 'cs-admin-platform-unit-gallery-images-v1')
+  assert.equal(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryLinks, 'cs-admin-platform-unit-gallery-links-v1')
 })
 
 test('unitsForBuilding uses PC岭南府 UUID户型 seed', () => {

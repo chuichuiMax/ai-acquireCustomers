@@ -236,6 +236,28 @@ export function saveUnitGalleryImages(rows) {
   return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryImages, rows)
 }
 
+export function loadUnitGalleryLinks() {
+  return readJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryLinks, [])
+}
+
+export function saveUnitGalleryLinks(rows) {
+  return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryLinks, rows)
+}
+
+const DEFAULT_PLATFORM_SETTINGS = Object.freeze({ doorMaskEnabled: true })
+
+export function loadPlatformSettings() {
+  return readRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, DEFAULT_PLATFORM_SETTINGS)
+}
+
+export function savePlatformSettings(patch = {}) {
+  const current = loadPlatformSettings()
+  return writeRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, {
+    ...current,
+    ...(patch && typeof patch === 'object' ? patch : {})
+  })
+}
+
 export function publishBuildingNews(entry, mediaPreviews) {
   const stored = loadBuildingNews()
   const id = entry.id || nextBuildingNewsId(stored)

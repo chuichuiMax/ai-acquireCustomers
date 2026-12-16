@@ -2,15 +2,24 @@
   <view class="case-content">
     <view class="hero-wrap">
       <image
-        v-if="coverUrl"
+        v-if="coverUrl && coverState !== 'error'"
+        :key="'cover-' + coverRetryKey"
         class="cover-image"
+        :class="{ 'image-pending': coverState !== 'loaded' }"
         :src="coverUrl"
         mode="widthFix"
+        @load="coverLoaded"
+        @error="coverFailed"
+        @click="previewCover"
       />
+      <view v-else-if="coverUrl && coverState === 'error'" class="cover-error">
+        <text>{{ imageErrorText }}</text>
+        <button @click="retryCover">重新加载</button>
+      </view>
       <view v-else class="cover-placeholder" />
     </view>
 
-    <view v-if="metaItems.length || caseInfo.sharerPhone" class="project-card">
+    <view v-if="showProjectCard && (metaItems.length || caseInfo.sharerPhone)" class="project-card">
       <view
         v-for="item in metaItems"
         :key="item.label"
@@ -26,19 +35,19 @@
       </view>
     </view>
 
-    <view class="image-section">
+    <view v-if="images.length" class="image-section">
       <view class="section-heading">
         <view class="section-mark" />
-        <text>实景案例</text>
+        <text>{{ imageSectionTitle }}</text>
       </view>
       <view v-if="images.length" class="image-list">
         <view v-for="(image, index) in images" :key="image.id || image.displayUrl || index" class="image-item">
           <image v-if="imageStates[image.displayUrl] !== 'error'" class="case-image" :class="{ 'image-pending': !imageStates[image.displayUrl] }"
             :src="image.displayUrl" mode="widthFix" :lazy-load="index > 0"
             @load="imageLoaded(image.displayUrl)" @error="imageFailed(image.displayUrl, $event)" @click="previewImage(index)" />
-          <view v-if="!imageStates[image.displayUrl]" class="image-status" role="status">正在加载案例图片…</view>
+          <view v-if="!imageStates[image.displayUrl]" class="image-status" role="status">{{ imageLoadingText }}</view>
           <view v-else-if="imageStates[image.displayUrl] === 'error'" class="image-error">
-            <text>案例图片加载失败</text><button @click="retryImage(image.displayUrl)">重新加载</button>
+            <text>{{ imageErrorText }}</text><button @click="retryImage(image.displayUrl)">重新加载</button>
             <view v-if="showImageDiagnostics" class="image-diagnostics"><text>{{ imageErrors[image.displayUrl] }}</text><text>{{ image.displayUrl }}</text></view>
           </view>
         </view>
@@ -55,10 +64,28 @@ export default {
   props: {
     caseInfo: { type: Object, required: true },
     coverUrl: { type: String, default: '' },
-    images: { type: Array, default: () => [] }
+    images: { type: Array, default: () => [] },
+    imageSectionTitle: { type: String, default: '实景案例' },
+    fieldLabels: {
+      type: Object,
+      default: () => ({
+        building: '楼盘',
+        area: '面积',
+        contact: '联系人',
+        style: '风格'
+      })
+    },
+    imageLoadingText: { type: String, default: '正在加载案例图片…' },
+    imageErrorText: { type: String, default: '案例图片加载失败' },
+    showProjectCard: { type: Boolean, default: true }
   },
   emits: ['preview', 'call'],
-  data() { return { imageStates: {}, imageErrors: {} } },
+  data() { return { imageStates: {}, imageErrors: {}, coverState: '', coverRetryKey: 0 } },
+  watch: {
+    coverUrl() {
+      this.coverState = ''
+    }
+  },
   computed: {
     showImageDiagnostics() {
       // 只在开发预览中展示微信原生错误，正式版保留普通失败提示。
@@ -70,19 +97,35 @@ export default {
       return false
     },
     metaItems() {
+      const labels = this.fieldLabels || {}
       return [
-        { label: '楼盘', value: this.caseInfo.building, className: 'project-building' },
+        { label: labels.building || '楼盘', value: this.caseInfo.building, className: 'project-building' },
         {
-          label: '面积',
+          label: labels.area || '面积',
           value: formatArea(this.caseInfo.area),
           className: 'project-area'
         },
-        { label: '联系人', value: this.caseInfo.sharerName, className: 'project-contact' },
-        { label: '风格', value: this.caseInfo.style, className: 'project-style', wide: !this.caseInfo.sharerName }
+        { label: labels.contact || '联系人', value: this.caseInfo.sharerName, className: 'project-contact' },
+        {
+          label: labels.style || '风格',
+          value: this.caseInfo.style,
+          className: 'project-style',
+          wide: !this.caseInfo.sharerName
+        }
       ].filter((item) => Boolean(item.value))
     }
   },
   methods: {
+    coverLoaded() {
+      this.coverState = 'loaded'
+    },
+    coverFailed() {
+      this.coverState = 'error'
+    },
+    retryCover() {
+      this.coverState = ''
+      this.coverRetryKey += 1
+    },
     imageLoaded(url) { this.imageStates = { ...this.imageStates, [url]: 'loaded' } },
     imageFailed(url, event) {
       this.imageErrors = { ...this.imageErrors, [url]: event?.detail?.errMsg || '微信未返回错误详情' }
@@ -94,6 +137,7 @@ export default {
       this.imageStates = states
     },
     callSharer() { this.$emit('call') },
+    previewCover() { this.$emit('preview', -1) },
     previewImage(index) { this.$emit('preview', index) }
   }
 }
@@ -111,6 +155,22 @@ export default {
 .cover-placeholder {
   height: 220px;
   background: #e5e2df;
+}
+.cover-error {
+  min-height: 220px;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: #e5e2df;
+  color: #666;
+  font-size: 14px;
+}
+.cover-error button {
+  margin: 0;
+  font-size: 13px;
 }
 .project-card {
   --share-phone-color: #5b7cff;

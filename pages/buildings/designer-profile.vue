@@ -8,7 +8,7 @@
           v-if="heroImage"
           class="hero-img"
           :src="heroImage"
-          mode="aspectFill"
+          mode="widthFix"
         />
         <view class="hero-mask" />
         <view class="hero-body">
@@ -64,7 +64,6 @@
           </view>
         </view>
         <text v-else class="section-text muted">官网暂未返回案例列表</text>
-        <button v-if="profile.url" class="link-btn" @click="openOfficialPage">打开官网设计师主页</button>
       </view>
     </scroll-view>
   </view>
@@ -158,16 +157,6 @@ export default {
         }
       })
     },
-    openOfficialPage() {
-      const url = this.profile && this.profile.url
-      if (!url) return
-      uni.setClipboardData({
-        data: url,
-        success: () => {
-          uni.showToast({ title: '官网链接已复制，请在浏览器打开', icon: 'none', duration: 2500 })
-        }
-      })
-    }
   }
 }
 </script>
@@ -191,21 +180,24 @@ export default {
 }
 .hero {
   position: relative;
-  min-height: 360px;
   background: #2a2a2a;
+  overflow: hidden;
 }
 .hero-img {
   width: 100%;
-  height: 360px;
+  height: auto;
   display: block;
+  vertical-align: top;
 }
 .hero-mask {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 75%;
+  height: 42%;
+  max-height: 220px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 100%);
+  pointer-events: none;
 }
 .hero-body {
   position: absolute;
@@ -327,15 +319,5 @@ export default {
   margin-top: 4px;
   font-size: 12px;
   color: #888;
-}
-.link-btn {
-  margin: 14px 0 24px;
-  background: #8b4a32;
-  color: #fff;
-  font-size: 14px;
-  border-radius: 8px;
-}
-.link-btn::after {
-  border: none;
 }
 </style>

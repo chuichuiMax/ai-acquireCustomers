@@ -16,29 +16,29 @@ const root = resolve(import.meta.dirname, '..')
 test('share path opens guest fill page with staff and form type', () => {
   assert.equal(
     buildRequirementListSharePath({ typeId: 'decorated', staffCode: 'A10086' }),
-    '/pages/mine/requirement-list-fill?share=1&type=decorated&staff=A10086'
+    '/subpages/mine/requirement-list-fill?share=1&type=decorated&staff=A10086'
   )
 })
 
 test('guest launch is detected from WeChat share options.path', () => {
   assert.equal(
     isRequirementListGuestLaunch({
-      path: 'pages/mine/requirement-list-fill?share=1&type=rough&staff=E001'
+      path: 'subpages/mine/requirement-list-fill?share=1&type=rough&staff=E001'
     }),
     true
   )
-  assert.equal(isRequirementListGuestLaunch({ path: 'pages/mine/requirement-list' }), false)
+  assert.equal(isRequirementListGuestLaunch({ path: 'subpages/mine/requirement-list' }), false)
 })
 
 test('requirement list page shares fill path instead of employee hub', () => {
-  const page = readFileSync(resolve(root, 'pages/mine/requirement-list.vue'), 'utf8')
+  const page = readFileSync(resolve(root, 'subpages/mine/requirement-list.vue'), 'utf8')
   assert.match(page, /buildRequirementListSharePath/)
   assert.match(page, /prepareShare/)
   assert.match(page, /buildRequirementListSharePath/)
 })
 
 test('guest fill uses public submit API', () => {
-  const fill = readFileSync(resolve(root, 'pages/mine/requirement-list-fill.vue'), 'utf8')
+  const fill = readFileSync(resolve(root, 'subpages/mine/requirement-list-fill.vue'), 'utf8')
   const api = readFileSync(resolve(root, 'apis/mp.js'), 'utf8')
   assert.match(fill, /guestShare/)
   assert.match(fill, /createShared/)
@@ -55,7 +55,7 @@ test('App allows guest requirement fill without employee login', () => {
 
 test('parseRequirementGuestQuery reads staff from nested launch query', () => {
   const query = parseRequirementGuestQuery({
-    path: 'pages/mine/requirement-list-fill?share=1&staff=XY99&type=renovation'
+    path: 'subpages/mine/requirement-list-fill?share=1&staff=XY99&type=renovation'
   })
   assert.equal(query.share, true)
   assert.equal(query.staff, 'XY99')
@@ -69,11 +69,11 @@ test('guest page options only need share flag', () => {
 
 test('guest launch accepts share fill route before page query is visible on App', () => {
   globalThis.getCurrentPages = () => [{
-    route: 'pages/mine/requirement-list-fill',
+    route: 'subpages/mine/requirement-list-fill',
     options: { share: '1', staff: 'E002', type: 'decorated' }
   }]
-  assert.equal(isRequirementListGuestLaunch({ scene: 1007, path: 'pages/mine/requirement-list-fill' }), true)
-  const merged = mergeRequirementLaunchOptions({ path: 'pages/mine/requirement-list-fill' })
+  assert.equal(isRequirementListGuestLaunch({ scene: 1007, path: 'subpages/mine/requirement-list-fill' }), true)
+  const merged = mergeRequirementLaunchOptions({ path: 'subpages/mine/requirement-list-fill' })
   assert.equal(parseRequirementGuestQuery(merged).staff, 'E002')
   delete globalThis.getCurrentPages
 })

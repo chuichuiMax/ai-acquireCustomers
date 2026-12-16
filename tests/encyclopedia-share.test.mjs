@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   buildEncyclopediaH5Link,
   buildEncyclopediaMpSharePath,
+  buildEncyclopediaSharePayloadKey,
   collectEncyclopediaShareParts,
   collectEncyclopediaShareSheets,
   encyclopediaDocumentCheckState,
@@ -14,6 +15,11 @@ import {
   toggleEncyclopediaDocumentSelection,
   toggleEncyclopediaPartSelection
 } from '../utils/encyclopedia-share.mjs'
+import {
+  encyclopediaShareCoverUrl,
+  encyclopediaSharerToAdvisor,
+  normalizeEncyclopediaSharePayload
+} from '../utils/encyclopedia-share-view.mjs'
 
 test('collectEncyclopediaShareParts keeps only checked chapters', () => {
   const parts = [
@@ -62,6 +68,42 @@ test('collectEncyclopediaShareSheets keeps only checked gallery images', () => {
     tabs[0].url,
     tabs[1].url
   ])
+})
+
+test('share payload key changes when selected sheets differ', () => {
+  const a = buildEncyclopediaSharePayloadKey('设计师介绍', [], [{ title: 'P1', url: '/public/a.png' }])
+  const b = buildEncyclopediaSharePayloadKey('设计师介绍', [], [{ title: 'P2', url: '/public/b.png' }])
+  assert.notEqual(a, b)
+})
+
+test('normalizeEncyclopediaSharePayload reads sheets from outline fallback', () => {
+  const payload = normalizeEncyclopediaSharePayload({
+    id: 's1',
+    title: '111',
+    parts: [],
+    sheets: [],
+    outline: {
+      sheets: [{ title: '图1', url: '/public/encyclopedia/a.png' }],
+      sharer: { name: '徐', phone: '181' }
+    }
+  })
+  assert.equal(payload.sheets.length, 1)
+  assert.equal(payload.sharer.name, '徐')
+})
+
+test('encyclopedia share gallery uses public image urls', () => {
+  const cover = encyclopediaShareCoverUrl(
+    [{ title: '图1', url: '/public/encyclopedia/a.png' }],
+    (path) => `https://ai.hi-run.net${path}`
+  )
+  assert.match(cover, '/public/encyclopedia/a.png')
+  const advisor = encyclopediaSharerToAdvisor({
+    name: '张三',
+    role: '家装顾问',
+    branch: '长沙芙蓉店',
+    phone: '13510874227'
+  })
+  assert.equal(advisor.branch, '长沙芙蓉店')
 })
 
 test('build encyclopedia share links', () => {

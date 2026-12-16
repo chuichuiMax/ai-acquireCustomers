@@ -99,7 +99,7 @@ export default {
         if (version === this._loadVersion) { this.loading = false; uni.stopPullDownRefresh() }
       }
     },
-    openDetail(item) { uni.navigateTo({ url: `/pages/mine/lead-detail?id=${encodeURIComponent(item.id)}` }) },
+    openDetail(item) { uni.navigateTo({ url: `/subpages/mine/lead-detail?id=${encodeURIComponent(item.id)}` }) },
     async follow(item) {
       if (item.follow_status === 'followed' || this.following[item.id]) return
       this.following = { ...this.following, [item.id]: true }

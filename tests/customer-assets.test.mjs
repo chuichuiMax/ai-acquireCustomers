@@ -2,20 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { listRegisteredPageEntries, readPagesJson } from '../utils/pages-config.mjs'
 
 const root = resolve(import.meta.dirname, '..')
-const pages = JSON.parse(readFileSync(resolve(root, 'pages.json'), 'utf8'))
+const pages = readPagesJson(root)
+const pageEntries = listRegisteredPageEntries(pages)
 const mine = readFileSync(resolve(root, 'pages/mine/mine.vue'), 'utf8')
-const leads = readFileSync(resolve(root, 'pages/mine/leads.vue'), 'utf8')
-const requirement = readFileSync(resolve(root, 'pages/mine/requirement-list.vue'), 'utf8')
+const leads = readFileSync(resolve(root, 'subpages/mine/leads.vue'), 'utf8')
+const requirement = readFileSync(resolve(root, 'subpages/mine/requirement-list.vue'), 'utf8')
 
 test('mine page lists customer leads and requirement list as separate entries', () => {
   assert.match(mine, /我的客资/)
   assert.match(mine, /需求清单/)
   assert.match(mine, /鸿扬百科/)
   assert.match(mine, /openRecords/)
-  assert.match(mine, /\/pages\/mine\/leads/)
-  assert.match(mine, /\/pages\/mine\/requirement-list/)
+  assert.match(mine, /\/subpages\/mine\/leads/)
+  assert.match(mine, /\/subpages\/mine\/requirement-list/)
   assert.doesNotMatch(mine, /customer-assets/)
 })
 
@@ -32,7 +34,7 @@ test('requirement list uses native questionnaire fill like the prototype', () =>
   assert.match(requirement, /listShareEmployees/)
   assert.match(requirement, /record-share-btn/)
   assert.match(requirement, /buildRequirementListSharePath/)
-  const fill = readFileSync(resolve(root, 'pages/mine/requirement-list-fill.vue'), 'utf8')
+  const fill = readFileSync(resolve(root, 'subpages/mine/requirement-list-fill.vue'), 'utf8')
   assert.match(fill, /QUESTIONS/)
   assert.match(fill, /openPreview/)
   assert.match(fill, /stepIndex/)
@@ -40,9 +42,9 @@ test('requirement list uses native questionnaire fill like the prototype', () =>
 })
 
 test('pages.json registers leads and requirement list without a hub page', () => {
-  const paths = pages.pages.map((item) => item.path)
+  const paths = pageEntries.map((item) => item.path)
   assert.equal(paths.includes('pages/mine/customer-assets'), false)
-  assert.equal(paths.includes('pages/mine/requirement-list'), true)
-  const leadsPage = pages.pages.find((item) => item.path === 'pages/mine/leads')
+  assert.equal(paths.includes('subpages/mine/requirement-list'), true)
+  const leadsPage = pageEntries.find((item) => item.path === 'subpages/mine/leads')
   assert.equal(leadsPage.style.navigationBarTitleText, '我的客资')
 })

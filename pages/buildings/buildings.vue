@@ -10,15 +10,18 @@
       />
     </view>
     <view class="filters">
-      <picker mode="selector" :range="regionLabels" @change="onRegionChange">
-        <view class="filter-pill">{{ region || '所属区域' }} ▾</view>
-      </picker>
-      <picker mode="selector" :range="attrLabels" @change="onAttrChange">
-        <view class="filter-pill">{{ attr || '楼盘属性' }} ▾</view>
-      </picker>
+      <view class="filter-pill" @click="openRegionSheet">{{ region || '所属区域' }} ▾</view>
+      <view
+        class="filter-pill"
+        :class="{ 'filter-pill--muted': !region }"
+        @click="openDistrictSheet"
+      >{{ district || '所属区县' }} ▾</view>
       <picker mode="selector" :range="typeLabels" @change="onTypeChange">
         <view class="filter-pill">{{ type || '楼盘类型' }} ▾</view>
       </picker>
+    </view>
+    <view class="list-meta">
+      <text>{{ regionSummary }} · 共 {{ total || items.length }} 个楼盘</text>
     </view>
 
     <scroll-view
@@ -89,6 +92,48 @@
       </view>
     </scroll-view>
 
+    <view v-if="regionOpen" class="region-mask" @click="closeRegionSheet">
+      <view class="region-sheet" @click.stop>
+        <text class="region-sheet-title">所属区域</text>
+        <text class="region-sheet-hint">
+          湖南 {{ hunanCityCount }} 个地级行政区 · 上下滚动选择
+        </text>
+        <scroll-view scroll-y class="region-sheet-list" :show-scrollbar="false">
+          <view
+            v-for="(name, index) in regionChoices"
+            :key="index"
+            class="region-sheet-row"
+            :class="{ active: region === name }"
+            @click="pickRegion(name)"
+          >
+            <text class="region-sheet-name">{{ name || '全部' }}</text>
+            <text v-if="region === name" class="region-sheet-check">✓</text>
+          </view>
+        </scroll-view>
+        <view class="region-sheet-cancel" @click="closeRegionSheet">取消</view>
+      </view>
+    </view>
+
+    <view v-if="districtOpen" class="region-mask" @click="closeDistrictSheet">
+      <view class="region-sheet" @click.stop>
+        <text class="region-sheet-title">所属区县</text>
+        <text class="region-sheet-hint">{{ districtSheetHint }}</text>
+        <scroll-view scroll-y class="region-sheet-list" :show-scrollbar="false">
+          <view
+            v-for="(name, index) in districtChoices"
+            :key="index"
+            class="region-sheet-row"
+            :class="{ active: district === name }"
+            @click="pickDistrict(name)"
+          >
+            <text class="region-sheet-name">{{ name || '全部区县' }}</text>
+            <text v-if="district === name" class="region-sheet-check">✓</text>
+          </view>
+        </scroll-view>
+        <view class="region-sheet-cancel" @click="closeDistrictSheet">取消</view>
+      </view>
+    </view>
+
     <tab-bar current="buildings" />
   </view>
 </template>
@@ -97,13 +142,14 @@
 import TabBar from '../../components/tab-bar.vue'
 import { internalPageMixin } from '../../utils/internal-access'
 import {
-  BUILDING_ATTR_OPTIONS,
   BUILDING_REGION_OPTIONS,
+  HUNAN_PREFECTURE_CITIES,
   BUILDING_TYPE_OPTIONS,
   buildingLocationLine,
   buildingPhaseTotal,
   buildingSecondaryTags
 } from '../../utils/admin-platform-buildings.mjs'
+import { buildingDistrictFilterOptions } from '../../utils/hunan-region-tree.mjs'
 import { saveBuildings } from '../../utils/admin-platform-store.mjs'
 import { mpEstateBuildingApi } from '../../apis/mp'
 import { errorMessage } from '../../utils/request'
@@ -122,17 +168,17 @@ export default {
     return {
       keyword: '',
       region: '',
-      attr: '',
+      district: '',
       type: '',
       items: [],
       page: 1,
       total: 0,
       hasMore: true,
-      regionOptions: BUILDING_REGION_OPTIONS,
-      attrOptions: BUILDING_ATTR_OPTIONS,
+      regionOpen: false,
+      districtOpen: false,
+      regionChoices: BUILDING_REGION_OPTIONS,
       typeOptions: BUILDING_TYPE_OPTIONS,
-      regionLabels: ['全部区域', ...BUILDING_REGION_OPTIONS.filter(Boolean)],
-      attrLabels: ['全部属性', ...BUILDING_ATTR_OPTIONS.filter(Boolean)],
+      hunanCityCount: HUNAN_PREFECTURE_CITIES.length,
       typeLabels: ['全部类型', ...BUILDING_TYPE_OPTIONS.filter(Boolean)],
       loading: false,
       loadingMore: false,
@@ -140,6 +186,21 @@ export default {
       _kwTimer: null,
       _loadSeq: 0,
       _suppressKeywordWatch: false
+    }
+  },
+  computed: {
+    regionSummary() {
+      if (!this.region) return '全部区域'
+      if (this.district) return `${this.region} · ${this.district}`
+      return this.region
+    },
+    districtChoices() {
+      return buildingDistrictFilterOptions(this.region)
+    },
+    districtSheetHint() {
+      if (!this.region) return '请先选择所属区域'
+      const n = Math.max(0, this.districtChoices.length - 1)
+      return `${this.region} · ${n} 个区县 · 上下滚动选择`
     }
   },
   watch: {
@@ -174,8 +235,8 @@ export default {
       const query = {}
       const kw = String(this.keyword || '').trim()
       if (kw) query.keyword = kw
-      if (this.region) query.district = this.region
-      if (this.attr) query.attr = this.attr
+      if (this.region) query.city = this.region
+      if (this.district) query.district = this.district
       if (this.type) query.type = this.type
       return query
     },
@@ -236,14 +297,45 @@ export default {
         done: done || total / 3
       }
     },
-    onRegionChange(event) {
-      const index = Number(event.detail.value)
-      this.region = index <= 0 ? '' : this.regionOptions[index] || ''
+    openRegionSheet() {
+      this.regionOpen = true
+    },
+    closeRegionSheet() {
+      this.regionOpen = false
+    },
+    pickRegion(name) {
+      const next = name || ''
+      if (next === this.region) {
+        this.closeRegionSheet()
+        return
+      }
+      this.region = next
+      this.district = ''
+      this.closeRegionSheet()
       this.resetAndLoad()
     },
-    onAttrChange(event) {
-      const index = Number(event.detail.value)
-      this.attr = index <= 0 ? '' : this.attrOptions[index] || ''
+    openDistrictSheet() {
+      if (!this.region) {
+        uni.showToast({ title: '请先选择所属区域', icon: 'none' })
+        return
+      }
+      if (!this.districtChoices.length) {
+        uni.showToast({ title: '该城市暂无区县数据', icon: 'none' })
+        return
+      }
+      this.districtOpen = true
+    },
+    closeDistrictSheet() {
+      this.districtOpen = false
+    },
+    pickDistrict(name) {
+      const next = name || ''
+      if (next === this.district) {
+        this.closeDistrictSheet()
+        return
+      }
+      this.district = next
+      this.closeDistrictSheet()
       this.resetAndLoad()
     },
     onTypeChange(event) {
@@ -262,13 +354,13 @@ export default {
     openDetail(item) {
       if (!item || item.id == null) return
       this.cacheBuildingRow(item)
-      uni.navigateTo({ url: `/pages/buildings/detail?id=${encodeURIComponent(item.id)}` })
+      uni.navigateTo({ url: `/subpages/buildings/detail?id=${encodeURIComponent(item.id)}` })
     },
     openConstructionInfo(item) {
       if (!item || item.id == null) return
       this.cacheBuildingRow(item)
       uni.navigateTo({
-        url: `/pages/buildings/construction-info?id=${encodeURIComponent(item.id)}&phase=${encodeURIComponent('在建')}`
+        url: `/subpages/buildings/construction-info?id=${encodeURIComponent(item.id)}&phase=${encodeURIComponent('在建')}`
       })
     }
   }
@@ -291,6 +383,12 @@ export default {
   padding: 10px 12px;
   font-size: 14px;
 }
+.list-meta {
+  font-size: 12px;
+  color: #999;
+  margin-bottom: 8px;
+  padding: 0 2px;
+}
 .filters { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .filter-pill {
   font-size: 13px;
@@ -298,6 +396,9 @@ export default {
   background: #fff;
   border-radius: 6px;
   padding: 8px 10px;
+}
+.filter-pill--muted {
+  color: #aaa;
 }
 .list-scroll { flex: 1; max-height: calc(100vh - 160px); }
 .empty { padding: 48px 0; text-align: center; color: #888; font-size: 14px; }
@@ -469,5 +570,69 @@ export default {
   flex-shrink: 0;
   font-size: 12px;
   color: #be2d22;
+}
+.region-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.35);
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+}
+.region-sheet {
+  width: 100%;
+  max-height: 72vh;
+  background: #fff;
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px calc(12px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+.region-sheet-title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #222;
+  text-align: center;
+}
+.region-sheet-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+}
+.region-sheet-list {
+  margin-top: 12px;
+  flex: 1;
+  max-height: 50vh;
+}
+.region-sheet-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 8px;
+  border-bottom: 1px solid #f2f2f2;
+}
+.region-sheet-name {
+  font-size: 16px;
+  color: #333;
+}
+.region-sheet-row.active .region-sheet-name {
+  color: #be2d22;
+  font-weight: 600;
+}
+.region-sheet-check {
+  font-size: 16px;
+  color: #be2d22;
+}
+.region-sheet-cancel {
+  margin-top: 12px;
+  text-align: center;
+  font-size: 16px;
+  color: #666;
+  padding: 12px 0 4px;
 }
 </style>

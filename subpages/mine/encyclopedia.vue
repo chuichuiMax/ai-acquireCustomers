@@ -134,7 +134,7 @@ export default {
         /* ignore */
       }
       uni.navigateTo({
-        url: `/pages/mine/encyclopedia-file?id=${encodeURIComponent(row.id)}`
+        url: `/subpages/mine/encyclopedia-file?id=${encodeURIComponent(row.id)}`
       })
     }
   }
