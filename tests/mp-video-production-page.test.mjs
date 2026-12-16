@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+test('generate page tabs are 装修家居 and 视频生产, with review notes appended in home grid', () => {
+  const source = fs.readFileSync(path.join(root, 'pages/generate/generate.vue'), 'utf8')
+  assert.match(source, /value: '视频生产'/)
+  assert.match(source, /label: '视频生产'/)
+  assert.doesNotMatch(source, /entries:\s*\[[^\]]*value: '好评笔记'/s)
+  assert.match(source, /types\.push\(REVIEW_NOTES_TYPE\)/)
+  assert.match(source, /video-production-form/)
+  assert.match(source, /typeCode === REVIEW_NOTES_TYPE_CODE/)
+})
+
+test('production records page includes video filter and detail route', () => {
+  const manage = fs.readFileSync(path.join(root, 'pages/manage/manage.vue'), 'utf8')
+  const pages = fs.readFileSync(path.join(root, 'pages.json'), 'utf8')
+  assert.match(manage, /视频生产/)
+  assert.match(manage, /mergeProductionRecords/)
+  assert.match(manage, /pages\/manage\/video-detail/)
+  assert.doesNotMatch(manage, /复用参数/)
+  assert.match(manage, /下载视频/)
+  assert.match(manage, /预览封面/)
+  assert.match(manage, /下载封面/)
+  assert.match(manage, /class="record-video"/)
+  assert.match(manage, /class="card-actions"/)
+  assert.match(manage, /class="video-card-body" @click="openVideo\(item\)"/)
+  assert.match(manage, /class="video-meta"/)
+  assert.match(manage, /justify-content: space-between/)
+  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  assert.match(detail, /复用参数/)
+  assert.match(detail, /canReuseParams/)
+  assert.match(detail, /v-if="canReuseParams"/)
+  assert.match(detail, /reuseParams/)
+  assert.match(detail, /saveVideoReuseDraft/)
+  assert.match(manage, /class="spec-card"/)
+  assert.match(pages, /pages\/manage\/video-detail/)
+  assert.match(pages, /"navigationBarTitleText": "生产记录"/)
+})
+
+test('mpVideoApi covers catalog jobs detail cancel regenerate', () => {
+  const source = fs.readFileSync(path.join(root, 'apis/mp.js'), 'utf8')
+  assert.match(source, /export const mpVideoApi/)
+  assert.match(source, /\/api\/mp\/video\/catalog/)
+  assert.match(source, /\/api\/mp\/video\/jobs/)
+  assert.match(source, /\/cancel/)
+  assert.match(source, /\/regenerate/)
+})
+
+test('video form hides model and caps materials at 5 with smaller audio names', () => {
+  const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  assert.doesNotMatch(source, />模型</)
+  assert.match(source, /MP_VIDEO_MAX_MATERIALS/)
+  assert.match(source, /左移/)
+  assert.match(source, /右移/)
+  assert.match(source, /canMoveImage/)
+  assert.match(source, /key="`\$\{item\.id\}-\$\{index\}`"/)
+  assert.doesNotMatch(source, /value: 'first'/)
+  assert.doesNotMatch(source, /value: 'last'/)
+  assert.doesNotMatch(source, /首帧/)
+  assert.doesNotMatch(source, /尾帧/)
+  assert.match(source, /audio-name/)
+  assert.match(source, /font-size: 11px/)
+})
+
+test('video form pins quote and submit above tab bar with red bold points', () => {
+  const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  assert.match(source, /class="submit-bar"/)
+  assert.match(source, /class="submit-row"/)
+  assert.match(source, /class="quote-balance"/)
+  assert.match(source, /bottom: calc\(52px \+ env\(safe-area-inset-bottom\)\)/)
+  assert.match(source, /class="quote-points"/)
+  assert.match(source, /color: #be2d22/)
+  assert.match(source, /font-weight: 700/)
+})
+
+test('video detail shows cover queue status even before cover image exists', () => {
+  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  const formUtil = fs.readFileSync(path.join(root, 'utils/mp-video-form.mjs'), 'utf8')
+  assert.match(detail, /coverStatusText/)
+  assert.match(detail, /coverBusy/)
+  assert.match(detail, /videoCoverStatusText/)
+  assert.match(detail, /stabilizeVideoJob/)
+  assert.match(detail, /coverMediaKey/)
+  assert.match(detail, /class="cover-busy"/)
+  assert.doesNotMatch(detail, /v-if="coverUrl" class="card"/)
+  assert.match(formUtil, /封面排队中/)
+  assert.match(formUtil, /stabilizeVideoJob/)
+})
+
+test('video production reuses shared gallery-material-picker', () => {
+  const form = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  const picker = fs.readFileSync(path.join(root, 'components/gallery-material-picker.vue'), 'utf8')
+  assert.match(form, /gallery-material-picker/)
+  assert.match(form, /GalleryMaterialPicker/)
+  assert.match(form, /onLibraryConfirm/)
+  assert.doesNotMatch(form, /myMaterialFolders\(\)/)
+  assert.doesNotMatch(form, /toggleLibraryItem/)
+  assert.match(picker, /case-gallery-picker-workspace/)
+  assert.match(picker, /scopes = \['private', 'enterprise'\]/)
+  assert.match(picker, /mode !== 'single'/)
+  assert.match(picker, /可多选，最多/)
+})

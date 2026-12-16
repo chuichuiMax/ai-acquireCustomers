@@ -663,3 +663,22 @@ export const mpLeadApi = {
   follow: (id, revision) => request({ url: `/api/mp/customer-leads/${encodeURIComponent(id)}/follow`, method: 'POST', data: { revision } }),
   avatar: (path) => downloadMediaToTempFile(publicMediaUrl(path))
 }
+
+export const mpVideoApi = {
+  catalog: () => request({ url: '/api/mp/video/catalog' }),
+  quote: (data) => request({ url: '/api/mp/video/quote', method: 'POST', data }),
+  createJobs: (data) => request({ url: '/api/mp/video/jobs', method: 'POST', data }),
+  listJobs: (status) =>
+    request({ url: `/api/mp/video/jobs${status ? `?status=${encodeURIComponent(status)}` : ''}` }),
+  getJob: (jobId) => request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}` }),
+  cancelJob: (jobId) =>
+    request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/cancel`, method: 'POST' }),
+  regenerateJob: (jobId) =>
+    request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/regenerate`, method: 'POST' }),
+  regenerateCover: (jobId) =>
+    request({
+      url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/cover/regenerate`,
+      method: 'POST'
+    }),
+  points: () => request({ url: '/api/mp/video/points' })
+}

@@ -11,62 +11,125 @@
         {{ item.label }}
       </view>
     </view>
-    <view v-if="!items.length" class="empty">暂无内容</view>
-    <view v-for="item in items" :key="item.task_id || item.id" class="card">
-      <view class="row">
-        <text class="label">内容编码</text>
-        <text class="value">{{ item.content_code || '-' }}</text>
-      </view>
-      <view class="row">
-        <text class="label">模块类型</text>
-        <text class="value">{{ item.service_entry || '-' }}</text>
-      </view>
-      <view class="row">
-        <text class="label">爆款标题</text>
-        <text class="value ellipsis">{{ listTitle(item) }}</text>
-      </view>
-      <view class="row">
-        <text class="label">正文</text>
-        <text class="value ellipsis">{{ listBody(item) }}</text>
-      </view>
-      <view class="row">
-        <text class="label">状态</text>
-        <text class="value" :class="statusClass(item)">{{ displayStatus(item) }}</text>
-      </view>
-      <view class="row">
-        <text class="label">创建时间</text>
-        <text class="value">{{ item.created_at_display || formatCreatedAt(item.created_at) }}</text>
-      </view>
-      <view v-if="item.service_entry === '装修家居'" class="row cover-row">
-        <text class="label">封面</text>
-        <image
-          v-if="item.cover_file_url"
-          class="cover"
-          :src="thumbUrl(item.cover_file_url, 400)"
-          mode="aspectFill"
-          lazy-load
-        />
-        <text v-else class="value muted">暂无封面</text>
-      </view>
-      <view class="card-actions">
-        <view v-if="canView(item)" class="action-btn ghost" @click="open(item)">查看</view>
-        <view
-          v-if="canRegenerate(item)"
-          class="action-btn"
-          :class="{ disabled: regeneratingId === taskIdOf(item) }"
-          @click="regenerate(item)"
-        >再次生成</view>
-      </view>
+    <view v-if="loading" class="empty">加载中…</view>
+    <view v-else-if="!items.length" class="empty">暂无内容</view>
+
+    <view v-for="item in items" :key="recordKey(item)" class="card" :class="cardClass(item)">
+      <template v-if="isVideo(item)">
+        <view class="video-card-body" @click="openVideo(item)">
+          <text class="video-headline">{{ videoHeadline(item) }}</text>
+          <text class="video-prompt">{{ videoPrompt(item) }}</text>
+          <view class="spec-card">
+            <text v-for="spec in videoSpecParts(item)" :key="spec" class="spec-chip">{{ spec }}</text>
+          </view>
+          <video
+            v-if="videoPlayback(item)"
+            :id="videoElementId(item)"
+            class="record-video"
+            :src="videoPlayback(item)"
+            controls
+            object-fit="contain"
+            @click.stop
+            @play="onVideoPlay(item)"
+          />
+          <text v-else class="video-wait" :class="videoStatusClass(item)">{{ videoStatus(item) }}</text>
+          <view class="video-meta">
+            <text>尺寸：{{ videoPixelSize(item) }}</text>
+            <text>创建时间：{{ videoCreatedStamp(item) }}</text>
+          </view>
+          <view class="video-meta">
+            <text>耗时：{{ videoElapsed(item) }}</text>
+            <text>积分：{{ videoPointsText(item) }}</text>
+          </view>
+        </view>
+        <view class="card-actions" @click.stop>
+          <view v-if="videoSucceeded(item)" class="action-btn" @click="downloadVideo(item)">下载视频</view>
+          <view v-else class="action-btn ghost" @click="openVideo(item)">查看</view>
+          <view
+            v-if="videoCover(item)"
+            class="action-btn ghost"
+            @click="downloadCover(item)"
+          >下载封面</view>
+          <view
+            v-if="canRetryVideo(item)"
+            class="action-btn"
+            :class="{ disabled: regeneratingId === item.id }"
+            @click="retryVideo(item)"
+          >重新生成</view>
+          <view
+            v-if="videoCover(item)"
+            class="action-btn ghost"
+            @click="previewCover(item)"
+          >预览封面</view>
+        </view>
+      </template>
+
+      <template v-else>
+        <view class="row">
+          <text class="label">类型</text>
+          <text class="value" :class="contentTypeClass(item)">{{ item.service_entry || '-' }}</text>
+        </view>
+        <view class="row">
+          <text class="label">内容编码</text>
+          <text class="value">{{ item.content_code || '-' }}</text>
+        </view>
+        <view class="row">
+          <text class="label">爆款标题</text>
+          <text class="value ellipsis">{{ listTitle(item) }}</text>
+        </view>
+        <view class="row">
+          <text class="label">正文</text>
+          <text class="value ellipsis">{{ listBody(item) }}</text>
+        </view>
+        <view class="row">
+          <text class="label">状态</text>
+          <text class="value" :class="statusClass(item)">{{ displayStatus(item) }}</text>
+        </view>
+        <view class="row">
+          <text class="label">创建时间</text>
+          <text class="value">{{ item.created_at_display || formatCreatedAt(item.created_at) }}</text>
+        </view>
+        <view v-if="item.service_entry === '装修家居'" class="row cover-row">
+          <text class="label">封面</text>
+          <image
+            v-if="item.cover_file_url"
+            class="cover"
+            :src="thumbUrl(item.cover_file_url, 400)"
+            mode="aspectFill"
+            lazy-load
+          />
+          <text v-else class="value muted">暂无封面</text>
+        </view>
+        <view class="card-actions">
+          <view v-if="canView(item)" class="action-btn ghost" @click="open(item)">查看</view>
+          <view
+            v-if="canRegenerate(item)"
+            class="action-btn"
+            :class="{ disabled: regeneratingId === taskIdOf(item) }"
+            @click="regenerate(item)"
+          >再次生成</view>
+        </view>
+      </template>
     </view>
   </view>
 </template>
 
 <script>
-import { mpContentApi } from '../../apis/mp'
-import { errorMessage, thumbUrl } from '../../utils/request'
+import { mpContentApi, mpVideoApi } from '../../apis/mp'
+import { downloadMediaToTempFile, errorMessage, mediaUrl, saveImageUrlToPhotosAlbum, thumbUrl } from '../../utils/request'
 import { internalPageMixin } from '../../utils/internal-access'
 import { saveActiveGeneration } from '../../utils/active-generation.mjs'
 import { resolveProductionStatusLabel } from '../../utils/manage-production-status.mjs'
+import {
+  formatVideoCreatedStamp,
+  formatVideoElapsed,
+  formatVideoPoints,
+  mergeProductionRecords,
+  videoHeadline,
+  videoPixelSize,
+  videoSpecParts,
+  videoStatusLabel
+} from '../../utils/mp-video-form.mjs'
 
 export default {
   mixins: [internalPageMixin],
@@ -74,10 +137,13 @@ export default {
     return {
       serviceEntry: '',
       regeneratingId: '',
+      playingVideoId: '',
+      loading: false,
       filters: [
         { value: '', label: '全部' },
         { value: '装修家居', label: '装修家居' },
-        { value: '好评笔记', label: '好评笔记' }
+        { value: '好评笔记', label: '好评笔记' },
+        { value: '视频生产', label: '视频生产' }
       ],
       items: []
     }
@@ -86,8 +152,23 @@ export default {
     if (!(await this.ensureInternalAccess())) return
     this.load()
   },
+  onHide() {
+    this.pausePlayingVideo()
+  },
   methods: {
     thumbUrl,
+    isVideo(item) {
+      return item && item.record_kind === 'video'
+    },
+    recordKey(item) {
+      return this.isVideo(item) ? `video-${item.id}` : `content-${item.task_id || item.id}`
+    },
+    cardClass(item) {
+      return this.isVideo(item) ? 'card-video' : 'card-content'
+    },
+    contentTypeClass(item) {
+      return String(item.service_entry || '').includes('好评') ? 'tag-review' : 'tag-home'
+    },
     statusKey(item) {
       return String((item && item.status) || '').toLowerCase()
     },
@@ -122,6 +203,92 @@ export default {
     canView(item) {
       return this.displayStatus(item) === '已审核' || Boolean(item && item.content_code)
     },
+    videoHeadline,
+    videoSpecParts,
+    videoPixelSize,
+    videoPrompt(item) {
+      return String(item.prompt || (item.request && item.request.prompt) || '').replace(/\s+/g, ' ').trim() || '-'
+    },
+    videoCreatedStamp(item) {
+      return formatVideoCreatedStamp(item && item.created_at)
+    },
+    videoElapsed(item) {
+      return formatVideoElapsed(item)
+    },
+    videoPointsText(item) {
+      return formatVideoPoints(item && item.points)
+    },
+    videoSucceeded(item) {
+      return this.statusKey(item) === 'succeeded' && Boolean(this.videoPlayback(item))
+    },
+    videoElementId(item) {
+      return `job-video-${item && item.id}`
+    },
+    videoPlayback(item) {
+      const url = item && item.result && item.result.playback_url
+      return url ? mediaUrl(url) : ''
+    },
+    videoStatus(item) {
+      return videoStatusLabel(item.status)
+    },
+    videoStatusClass(item) {
+      const status = this.statusKey(item)
+      if (status === 'failed') return 'is-failed'
+      if (status === 'succeeded') return 'is-reviewed'
+      return 'is-queued'
+    },
+    videoCover(item) {
+      const url = item.result && item.result.cover && item.result.cover.playback_url
+      return url ? mediaUrl(url) : ''
+    },
+    onVideoPlay(item) {
+      const id = item && item.id
+      if (!id) return
+      if (this.playingVideoId && this.playingVideoId !== id) this.pauseVideo(this.playingVideoId)
+      this.playingVideoId = id
+    },
+    pauseVideo(id) {
+      if (!id || typeof uni.createVideoContext !== 'function') return
+      const ctx = uni.createVideoContext(this.videoElementId({ id }), this)
+      if (ctx && ctx.pause) ctx.pause()
+    },
+    pausePlayingVideo() {
+      if (!this.playingVideoId) return
+      this.pauseVideo(this.playingVideoId)
+      this.playingVideoId = ''
+    },
+    previewCover(item) {
+      const url = this.videoCover(item)
+      if (!url) return
+      uni.previewImage({ urls: [url], current: url })
+    },
+    downloadCover(item) {
+      const url = this.videoCover(item)
+      if (!url) return
+      saveImageUrlToPhotosAlbum(url).catch(() => {})
+    },
+    downloadVideo(item) {
+      const url = this.videoPlayback(item)
+      if (!url) return
+      uni.showLoading({ title: '下载中' })
+      downloadMediaToTempFile(url)
+        .then(
+          (filePath) =>
+            new Promise((resolve, reject) => {
+              uni.saveVideoToPhotosAlbum({
+                filePath,
+                success: resolve,
+                fail: reject
+              })
+            })
+        )
+        .then(() => uni.showToast({ title: '已保存到相册', icon: 'success' }))
+        .catch(() => uni.showToast({ title: '保存失败，请检查相册权限', icon: 'none' }))
+        .finally(() => uni.hideLoading())
+    },
+    canRetryVideo(item) {
+      return this.statusKey(item) === 'failed'
+    },
     formatCreatedAt(value) {
       if (!value) return '-'
       const date = new Date(value)
@@ -137,11 +304,31 @@ export default {
       this.load()
     },
     async load() {
+      this.loading = true
       try {
-        const data = await mpContentApi.list({ service_entry: this.serviceEntry || undefined, page: 1, page_size: 50 })
-        this.items = data.items || []
+        if (this.serviceEntry === '视频生产') {
+          const data = await mpVideoApi.listJobs()
+          this.items = mergeProductionRecords([], data.jobs || [])
+          return
+        }
+        if (this.serviceEntry === '装修家居' || this.serviceEntry === '好评笔记') {
+          const data = await mpContentApi.list({
+            service_entry: this.serviceEntry,
+            page: 1,
+            page_size: 50
+          })
+          this.items = mergeProductionRecords(data.items || [], [])
+          return
+        }
+        const [contentData, videoData] = await Promise.all([
+          mpContentApi.list({ page: 1, page_size: 50 }),
+          mpVideoApi.listJobs().catch(() => ({ jobs: [] }))
+        ])
+        this.items = mergeProductionRecords(contentData.items || [], videoData.jobs || [])
       } catch (error) {
         uni.showToast({ title: errorMessage(error), icon: 'none' })
+      } finally {
+        this.loading = false
       }
     },
     open(item) {
@@ -153,6 +340,23 @@ export default {
       uni.navigateTo({
         url: `/pages/generate/result?task_id=${taskId}&service_entry=${encodeURIComponent(item.service_entry || '')}`
       })
+    },
+    openVideo(item) {
+      if (!item || !item.id) return
+      uni.navigateTo({ url: `/pages/manage/video-detail?job_id=${encodeURIComponent(item.id)}` })
+    },
+    async retryVideo(item) {
+      if (!item || !item.id || this.regeneratingId) return
+      this.regeneratingId = item.id
+      try {
+        await mpVideoApi.regenerateJob(item.id)
+        uni.showToast({ title: '已重新提交', icon: 'success' })
+        await this.load()
+      } catch (error) {
+        uni.showToast({ title: errorMessage(error), icon: 'none' })
+      } finally {
+        this.regeneratingId = ''
+      }
     },
     regenerate(item) {
       const taskId = this.taskIdOf(item)
@@ -178,6 +382,7 @@ export default {
 }
 .filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 12px;
 }
@@ -202,6 +407,9 @@ export default {
   border-radius: 14px;
   padding: 14px 14px 12px;
   margin-bottom: 12px;
+}
+.card-video {
+  border: 1px solid rgba(190, 45, 34, 0.12);
 }
 .row {
   display: flex;
@@ -238,11 +446,20 @@ export default {
 .value.is-queued {
   color: #2b6cb0;
 }
-.value.is-waiting {
-  color: #b45309;
-}
 .value.is-reviewed {
   color: #2b6cb0;
+}
+.tag-video {
+  color: #be2d22;
+  font-weight: 600;
+}
+.tag-review {
+  color: #b45309;
+  font-weight: 600;
+}
+.tag-home {
+  color: #2b6cb0;
+  font-weight: 600;
 }
 .cover-row {
   align-items: center;
@@ -253,21 +470,83 @@ export default {
   border-radius: 8px;
   background: #eee;
 }
+.video-headline {
+  display: block;
+  margin-bottom: 8px;
+  color: #8a817c;
+  font-size: 12px;
+  line-height: 18px;
+}
+.video-prompt {
+  display: block;
+  margin-bottom: 8px;
+  color: #2b2422;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.spec-card {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 8px;
+  border-radius: 10px;
+  background: #f7f4f2;
+}
+.spec-chip {
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: #fff;
+  color: #2b2422;
+  font-size: 12px;
+  line-height: 18px;
+}
+.record-video {
+  width: 100%;
+  height: 200px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  background: #111;
+}
+.video-wait {
+  display: block;
+  margin-bottom: 8px;
+  color: #8a817c;
+  font-size: 13px;
+}
+.video-card-body {
+  display: block;
+}
+.video-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  color: #8a817c;
+  font-size: 11px;
+  line-height: 16px;
+}
 .card-actions {
   display: flex;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 10px;
 }
 .action-btn {
   flex: 1;
+  min-width: 0;
   height: 40px;
   line-height: 40px;
   text-align: center;
   border-radius: 20px;
   background: #be2d22;
   color: #fff;
-  font-size: 15px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
 }
 .action-btn.ghost {
   background: #f7f4f2;

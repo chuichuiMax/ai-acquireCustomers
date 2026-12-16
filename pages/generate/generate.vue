@@ -2,7 +2,7 @@
   <view
     v-if="internalAccessGranted"
     class="page"
-    :class="{ 'page-type-selection': !typeStepDone && isHomeDecor }"
+    :class="{ 'page-type-selection': !typeStepDone && isDecorTab }"
   >
     <canvas type="2d" id="templateThumbCanvas" class="template-thumb-canvas"></canvas>
     <view class="entries">
@@ -10,14 +10,20 @@
         v-for="item in entries"
         :key="item.value"
         class="entry"
-        :class="{ active: serviceEntry === item.value }"
+        :class="{ active: activeEntry === item.value }"
         @click="switchEntry(item.value)"
       >
         <text>{{ item.label }}</text>
       </view>
     </view>
 
-    <view v-if="!typeStepDone" class="block type-step">
+    <video-production-form
+      v-if="isVideoTab"
+      :reuse-draft="videoReuseDraft"
+      @reuse-applied="videoReuseDraft = null"
+    />
+
+    <view v-else-if="!typeStepDone" class="block type-step">
       <text class="type-label"><text class="req">*</text>内容类型</text>
       <view v-if="schemaLoading && !schemaLoaded" class="type-loading">
         <text>内容类型加载中…</text>
@@ -27,8 +33,7 @@
         class="type-grid"
         :class="{
           'type-grid-single': contentTypes.length === 1,
-          'type-grid-home': isHomeDecor,
-          'type-grid-review': isReviewNotes
+          'type-grid-home': isDecorTab
         }"
       >
         <view
@@ -36,7 +41,6 @@
           :key="item.id"
           class="type-card"
           :class="{ active: contentTypeCode === item.type_code }"
-          :style="reviewNotesCardStyle"
           @click="selectContentType(item.type_code)"
         >
           <view class="type-icon-wrap">
@@ -49,7 +53,7 @@
       </view>
     </view>
 
-    <template v-else>
+    <template v-else-if="isDecorTab">
       <view class="selected-type-bar" @click="backToTypeStep">
         <text class="selected-type-text">内容类型：{{ selectedContentTypeName }}</text>
         <text class="selected-type-change">更换</text>
@@ -354,6 +358,7 @@
 
 <script>
 import TabBar from '../../components/tab-bar.vue'
+import VideoProductionForm from '../../components/video-production-form.vue'
 import CaseGalleryPickerWorkspace from '../../components/case-gallery-picker-workspace.vue'
 import {
   filterCaseGalleryChildren,
@@ -366,6 +371,7 @@ import { galleryStyle } from '../../utils/materials-logic.mjs'
 import { mpContentApi, mpMeApi } from '../../apis/mp'
 import { downloadMediaToTempFile, errorMessage, galleryThumbUrl, mediaUrl, thumbUrl } from '../../utils/request'
 import { internalPageMixin } from '../../utils/internal-access'
+import { consumeVideoReuseDraft } from '../../utils/mp-video-form.mjs'
 import { contentTypeIcon } from '../../utils/generate-content-type-icons'
 import {
   extraTemplateList,
@@ -513,15 +519,17 @@ const CONTENT_TYPE_DESC = {
 }
 
 export default {
-  components: { CaseGalleryPickerWorkspace, TabBar },
+  components: { CaseGalleryPickerWorkspace, TabBar, VideoProductionForm },
   mixins: [internalPageMixin],
   data() {
     return {
+      activeEntry: '装修家居',
+      videoReuseDraft: null,
       serviceEntry: '装修家居',
       typeStepDone: false,
       entries: [
         { value: '装修家居', label: '装修家居' },
-        { value: '好评笔记', label: '好评笔记' }
+        { value: '视频生产', label: '视频生产' }
       ],
       schema: createInitialSchema(),
       regionOpen: false,
@@ -574,22 +582,25 @@ export default {
     }
   },
   computed: {
+    isDecorTab() {
+      return this.activeEntry === '装修家居'
+    },
+    isVideoTab() {
+      return this.activeEntry === '视频生产'
+    },
     isHomeDecor() {
       return String(this.serviceEntry || '').includes('装修')
     },
     isReviewNotes() {
       return String(this.serviceEntry || '').includes('好评')
     },
-    reviewNotesCardStyle() {
-      if (!this.isReviewNotes || !this.homeTypeCardSize) return null
-      return {
-        width: `${this.homeTypeCardSize.width}px`,
-        height: `${this.homeTypeCardSize.height}px`
-      }
-    },
     contentTypes() {
-      if (this.isReviewNotes) return [REVIEW_NOTES_TYPE]
-      return this.schema.content_types || []
+      if (!this.isDecorTab) return []
+      const types = Array.isArray(this.schema.content_types) ? [...this.schema.content_types] : []
+      if (!types.some((item) => item && item.type_code === REVIEW_NOTES_TYPE_CODE)) {
+        types.push(REVIEW_NOTES_TYPE)
+      }
+      return types
     },
     variables() {
       let list = []
@@ -784,6 +795,11 @@ export default {
   },
   async onShow() {
     if (!(await this.ensureInternalAccess())) return
+    const reuseDraft = consumeVideoReuseDraft()
+    if (reuseDraft) {
+      this.videoReuseDraft = reuseDraft
+      this.activeEntry = '视频生产'
+    }
     // 从系统相册选图返回会触发 onShow；此时不应重拉 schema，否则会把步骤打回内容类型选择。
     if (this.resumeAfterPicker) {
       this.resumeAfterPicker = false
@@ -1282,6 +1298,29 @@ export default {
       }
       this.contentTypeCode = typeCode
       this.directProduction = null
+
+      if (typeCode === REVIEW_NOTES_TYPE_CODE) {
+        this.serviceEntry = '好评笔记'
+        const ok = await this.loadSchema()
+        if (!ok) {
+          this.serviceEntry = '装修家居'
+          this.contentTypeCode = ''
+          return
+        }
+        this._typeSelectTimer = setTimeout(() => {
+          if (this.schemaLoaded && this.contentTypeCode === REVIEW_NOTES_TYPE_CODE) {
+            this.typeStepDone = true
+          } else {
+            this.contentTypeCode = ''
+            this.serviceEntry = '装修家居'
+            uni.showToast({ title: '内容类型加载失败，请稍后重试', icon: 'none' })
+          }
+          this._typeSelectTimer = null
+        }, 220)
+        return
+      }
+
+      this.serviceEntry = '装修家居'
       let directReady = true
       if (this.isHomeDecor) {
         directReady = await this.prepareDirectProduction(typeCode)
@@ -1348,6 +1387,11 @@ export default {
       this.resetProductionFormState()
       this.typeStepDone = false
       this.directProduction = null
+      this.contentTypeCode = ''
+      if (this.serviceEntry !== '装修家居') {
+        this.serviceEntry = '装修家居'
+        this.loadSchema()
+      }
     },
     isQuoteField(name) {
       return ['基础', '木制品', '主材'].includes(name)
@@ -1454,14 +1498,12 @@ export default {
       this.formValues = next
     },
     async switchEntry(value) {
-      if (value === '好评笔记' && this.isHomeDecor && !this.typeStepDone) {
-        await this.captureHomeTypeCardSize()
-      }
+      if (value === this.activeEntry) return
       if (this._typeSelectTimer) {
         clearTimeout(this._typeSelectTimer)
         this._typeSelectTimer = null
       }
-      this.serviceEntry = value
+      this.activeEntry = value
       this.typeStepDone = false
       this.directProduction = null
       this.contentTypeCode = ''
@@ -1473,6 +1515,11 @@ export default {
       this._coverTemplatesLoaded = false
       this._coverTemplatesPromise = null
       this.resetBuiltinCoverImageBatch()
+      if (value === '视频生产') {
+        this.serviceEntry = '装修家居'
+        return
+      }
+      this.serviceEntry = '装修家居'
       this.loadSchema()
     },
     captureHomeTypeCardSize() {

@@ -33,7 +33,13 @@
 		{
 			"path": "pages/manage/manage",
 			"style": {
-				"navigationBarTitleText": "记录"
+				"navigationBarTitleText": "生产记录"
+			}
+		},
+		{
+			"path": "pages/manage/video-detail",
+			"style": {
+				"navigationBarTitleText": "视频详情"
 			}
 		},
 		{
