@@ -122,7 +122,14 @@ export function collectEncyclopediaShareParts(parts, selectedKeys, partItems) {
 
 export function sharerFromMe(me) {
   const employee = employeeFromMe(me) || {}
-  const branch = String(employee.branch || employee.department_name || employee.department || '').trim()
+  const branch = String(
+    employee.current_branch ||
+      employee.current_department ||
+      employee.branch ||
+      employee.department_name ||
+      employee.department ||
+      ''
+  ).trim()
   const role = String(employee.role || employee.title || '').trim() || '家装顾问'
   return {
     name: String(employee.name || me?.username || '').trim() || '顾问',

@@ -5,10 +5,15 @@ import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { resolveAllowedShowUrl } from '../utils/active-generation.mjs'
 import {
+  ENCYCLOPEDIA_SHARE_ROUTE,
+  ESTATE_PUBLIC_SHARE_ROUTE,
   LAST_SHARE_MAX_AGE_MS,
+  SHARED_CASE_ROUTE,
   buildSharedCasePath,
   getLastShareId,
-  saveLastShareId
+  isPublicGuestRoute,
+  saveLastShareId,
+  shouldHonorLaunchShareId
 } from '../utils/share-entry.mjs'
 import {
   buildRequirementListGuestPath,
@@ -41,6 +46,34 @@ test('expired recent share storage is cleared', () => {
 
 test('shared-case path encodes the share id', () => {
   assert.equal(buildSharedCasePath('case / 123'), '/subpages/materials/shared-case?shareId=case%20%2F%20123')
+})
+
+test('encyclopedia and estate share launches are public guest routes', () => {
+  assert.equal(isPublicGuestRoute(ENCYCLOPEDIA_SHARE_ROUTE), true)
+  assert.equal(isPublicGuestRoute(ESTATE_PUBLIC_SHARE_ROUTE), true)
+})
+
+test('shouldHonorLaunchShareId ignores encyclopedia share cards', () => {
+  assert.equal(
+    shouldHonorLaunchShareId({
+      scene: 1007,
+      route: '',
+      path: ENCYCLOPEDIA_SHARE_ROUTE,
+      shareId: 'wiki-share-1',
+      normalCaseEntry: false
+    }),
+    false
+  )
+  assert.equal(
+    shouldHonorLaunchShareId({
+      scene: 1007,
+      route: SHARED_CASE_ROUTE,
+      path: `${SHARED_CASE_ROUTE}?shareId=case-A`,
+      shareId: 'case-A',
+      normalCaseEntry: false
+    }),
+    true
+  )
 })
 
 test('app and entry pages keep share routing ahead of workspace routing', () => {
@@ -158,6 +191,17 @@ for (const allowed of [true, false]) {
     assert.equal(app.checks, 0)
   })
 }
+
+test('encyclopedia share card opens as visitor without login redirect', async () => {
+  const app = loadApp({ allowed: false, route: '' })
+  await app.show({
+    scene: 1007,
+    path: 'subpages/mine/encyclopedia-share',
+    query: { shareId: 'wiki-share-1' }
+  })
+  assert.deepEqual(app.jumps, [])
+  assert.equal(app.checks, 0)
+})
 
 test('a second native card leaves opening its target to WeChat even while the old page is present', async () => {
   const app = loadApp()

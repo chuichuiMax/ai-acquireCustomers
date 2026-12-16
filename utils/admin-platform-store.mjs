@@ -236,16 +236,17 @@ export function saveUnitGalleryImages(rows) {
   return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryImages, rows)
 }
 
-const DEFAULT_PLATFORM_SETTINGS = { doorMaskEnabled: true }
+const DEFAULT_PLATFORM_SETTINGS = Object.freeze({ doorMaskEnabled: true })
 
 export function loadPlatformSettings() {
   return readRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, DEFAULT_PLATFORM_SETTINGS)
 }
 
-export function savePlatformSettings(settings) {
+export function savePlatformSettings(patch = {}) {
+  const current = loadPlatformSettings()
   return writeRecord(ADMIN_PLATFORM_STORAGE_KEYS.platformSettings, {
-    ...DEFAULT_PLATFORM_SETTINGS,
-    ...(settings || {})
+    ...current,
+    ...(patch && typeof patch === 'object' ? patch : {})
   })
 }
 

@@ -101,6 +101,18 @@
 					}
 				},
 				{
+					"path": "estate-h5-share",
+					"style": {
+						"navigationBarTitleText": "分享"
+					}
+				},
+				{
+					"path": "estate-public-share",
+					"style": {
+						"navigationBarTitleText": "分享"
+					}
+				},
+				{
 					"path": "news-create",
 					"style": {
 						"navigationBarTitleText": "新增动态"

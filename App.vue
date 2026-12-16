@@ -11,6 +11,9 @@ import {
   markCaseSystemHide,
   ENTRY_ROUTE,
   SHARED_CASE_ROUTE,
+  ESTATE_PUBLIC_SHARE_ROUTE,
+  ENCYCLOPEDIA_SHARE_ROUTE,
+  isPublicGuestRoute,
   SHARE_SCENES,
   NORMAL_ENTRY_SCENES,
   CASE_ROUTES,
@@ -142,6 +145,8 @@ export default {
 			if (guestPath && !onFillGuest) safeReLaunch(guestPath)
 			return
 		}
+		// 百科 / 楼盘 / 案例公开页须在 shareId 案例重定向之前放行，否则访客会被踢到登录或错页。
+		if (isPublicGuestRoute(path) || isPublicGuestRoute(route)) return
 		const normalCaseEntry = NORMAL_ENTRY_SCENES.has(scene) && (
 			CASE_ROUTES.has(route) || ((!route || route === ENTRY_ROUTE) && CASE_ROUTES.has(path))
 		)
@@ -151,13 +156,18 @@ export default {
 			if (path !== SHARED_CASE_ROUTE) openSharedCase(shareId)
 			return
 		}
-		if (SHARE_SCENES.has(scene) && route === SHARED_CASE_ROUTE) return
+		if (
+			SHARE_SCENES.has(scene) &&
+			(route === SHARED_CASE_ROUTE || route === ESTATE_PUBLIC_SHARE_ROUTE || route === ENCYCLOPEDIA_SHARE_ROUTE)
+		) return
+		if (isPublicGuestRoute(path) || isPublicGuestRoute(route)) return
 
 		try {
 			const allowed = await requireInternalAccess({ redirect: false })
 			if (entryVersion !== this.entryVersion) return
 			const current = currentRoute()
 			if (allowed) {
+				if (isPublicGuestRoute(current)) return
 				// 从客资详情回看来源案例，保留页面栈和返回位置。
 				if (current === SHARED_CASE_ROUTE && getCurrentPages().some(page => page.route === 'subpages/mine/lead-detail')) return
 				if (normalCaseEntry && (CASE_ROUTES.has(current) || current === ENTRY_ROUTE || !current)) {
@@ -183,6 +193,7 @@ export default {
 				return
 			}
 
+			if (isPublicGuestRoute(current) || isPublicGuestRoute(normalizeLaunchPath(options.path))) return
 			if (current !== 'pages/login/login') safeReLaunch(LOGIN_URL)
 		} catch (error) {
 			if (entryVersion !== this.entryVersion) return

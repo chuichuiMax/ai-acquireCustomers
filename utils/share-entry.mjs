@@ -2,9 +2,21 @@ export const LAST_SHARE_ID_KEY = 'last_owner_share'
 export const LAST_SHARE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000
 export const ENTRY_ROUTE = 'pages/index/index'
 export const SHARED_CASE_ROUTE = 'subpages/materials/shared-case'
+export const ESTATE_PUBLIC_SHARE_ROUTE = 'subpages/buildings/estate-public-share'
+export const ENCYCLOPEDIA_SHARE_ROUTE = 'subpages/mine/encyclopedia-share'
 export const SHARE_SCENES = new Set([1007, 1008, 1044])
 export const NORMAL_ENTRY_SCENES = new Set([1001, 1089])
 export const CASE_ROUTES = new Set(['pages/materials/materials', SHARED_CASE_ROUTE])
+export const PUBLIC_GUEST_ROUTES = new Set([
+  SHARED_CASE_ROUTE,
+  ESTATE_PUBLIC_SHARE_ROUTE,
+  ENCYCLOPEDIA_SHARE_ROUTE
+])
+
+export function isPublicGuestRoute(route = '') {
+  const normalized = normalizeLaunchPath(route)
+  return PUBLIC_GUEST_ROUTES.has(normalized)
+}
 
 export function normalizeLaunchPath(path = '') {
   return String(path || '').split('?')[0].replace(/^\//, '')
@@ -33,9 +45,13 @@ export function isNeutralEmployeeLaunch(scene, route, path = '') {
 
 export function shouldHonorLaunchShareId({ scene, route, path, shareId, normalCaseEntry }) {
   if (!shareId || normalCaseEntry) return false
-  if (SHARE_SCENES.has(Number(scene))) return true
-  if (isNeutralEmployeeLaunch(scene, route, path)) return false
   const pathBase = normalizeLaunchPath(path)
+  if (pathBase === ENCYCLOPEDIA_SHARE_ROUTE || route === ENCYCLOPEDIA_SHARE_ROUTE) return false
+  if (pathBase === ESTATE_PUBLIC_SHARE_ROUTE || route === ESTATE_PUBLIC_SHARE_ROUTE) return false
+  if (SHARE_SCENES.has(Number(scene))) {
+    return pathBase === SHARED_CASE_ROUTE || route === SHARED_CASE_ROUTE
+  }
+  if (isNeutralEmployeeLaunch(scene, route, path)) return false
   return pathBase === SHARED_CASE_ROUTE || CASE_ROUTES.has(route)
 }
 

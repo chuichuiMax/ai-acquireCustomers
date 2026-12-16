@@ -1,7 +1,7 @@
 import { downloadMediaToTempFile, publicMediaUrl, getToken, request, setToken, uploadFile } from '../utils/request'
 import { extractEmployeeWorkCode, mergeEmployeeProfile } from '../utils/requirement-list-employee.mjs'
 import { employeeFromMe } from '../utils/internal-access-policy.mjs'
-import { applyPlatformPermissions } from '../utils/platform-permissions.mjs'
+import { rememberPlatformPermissions } from '../utils/platform-permissions.js'
 import {
   isImageDesignAnalysisPendingError,
   sanitizeImageDesignPolishPayload
@@ -332,7 +332,7 @@ export const mpMeApi = {
   get: async ({ silentAuth = false } = {}) => {
     const data = await request({ url: '/api/mp/me', timeout: 15000, silentAuth })
     const enriched = await enrichMeEmployeeCode(data, { silentAuth })
-    applyPlatformPermissions(enriched)
+    rememberPlatformPermissions(enriched)
     return enriched
   }
 }
@@ -362,6 +362,9 @@ export const mpContentApi = {
       filePath,
       formData: { category: category || 'uncategorized', folder: folder || 'uploads', scope }
     }),
+  /** @deprecated 小程序 JWT 无法调 /api/user/upload-image，请用 mpEstateBuildingApi.uploadUnitGalleryImage */
+  uploadPublicUserImage: (filePath) =>
+    uploadFile({ url: '/api/user/upload-image', filePath, name: 'file' }),
   /** 我的素材 / 企业毛坯图库：与 PC material-library/images/import 同一套 import 逻辑 */
   uploadMaterialImage: (filePath, category = 'uncategorized', folder = 'uploads') =>
     mpContentApi.uploadCover(filePath, category, folder),
@@ -609,16 +612,25 @@ export const mpEstateBuildingApi = {
     const suffix = query ? `?${query}` : ''
     return request({
       url: `/api/mp/estate-buildings/designer-info${suffix}`,
+      requiresAuth: false,
       silentAuth: true,
       timeout: 30000
     })
-  }
+  },
+  /** 户型图库：MP 鉴权 + public 桶，返回 /public/... 相对路径 */
+  uploadUnitGalleryImage: (filePath) =>
+    uploadFile({
+      url: '/api/mp/estate-buildings/unit-gallery-images/upload',
+      filePath,
+      name: 'file'
+    })
 }
 
 export const mpEmployeeApi = {
   pmQualification: (employeeId) =>
     request({
       url: `/api/mp/employees/${encodeURIComponent(employeeId)}/pm-qualification`,
+      requiresAuth: false,
       silentAuth: true,
       timeout: 15000
     })
@@ -630,6 +642,12 @@ export const mpAdminPlatformApi = {
   getBundle: () =>
     request({
       url: '/api/mp/admin-platform/bundle',
+      silentAuth: true,
+      timeout: 15000
+    }),
+  listUnitGalleryImages: (folderId) =>
+    request({
+      url: `/api/mp/admin-platform/unit-gallery-images?folderId=${encodeURIComponent(folderId)}`,
       silentAuth: true,
       timeout: 15000
     }),
