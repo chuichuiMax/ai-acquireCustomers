@@ -1,7 +1,7 @@
 <template>
   <view class="profile-body">
     <view class="hero">
-      <image v-if="heroImage" class="hero-img" :src="heroImage" mode="aspectFill" />
+      <image v-if="heroImage" class="hero-img" :src="heroImage" mode="widthFix" />
       <view class="hero-mask" />
       <view class="hero-body">
         <view class="hero-name-row">
@@ -102,21 +102,24 @@ export default {
 <style scoped>
 .hero {
   position: relative;
-  min-height: 360px;
   background: #2a2a2a;
+  overflow: hidden;
 }
 .hero-img {
   width: 100%;
-  height: 360px;
+  height: auto;
   display: block;
+  vertical-align: top;
 }
 .hero-mask {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 75%;
+  height: 42%;
+  max-height: 220px;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.72) 100%);
+  pointer-events: none;
 }
 .hero-body {
   position: absolute;
