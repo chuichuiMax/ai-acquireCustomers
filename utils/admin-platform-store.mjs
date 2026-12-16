@@ -236,6 +236,14 @@ export function saveUnitGalleryImages(rows) {
   return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryImages, rows)
 }
 
+export function loadUnitGalleryLinks() {
+  return readJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryLinks, [])
+}
+
+export function saveUnitGalleryLinks(rows) {
+  return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleryLinks, rows)
+}
+
 const DEFAULT_PLATFORM_SETTINGS = Object.freeze({ doorMaskEnabled: true })
 
 export function loadPlatformSettings() {

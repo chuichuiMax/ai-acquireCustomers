@@ -25,10 +25,14 @@ export const BUILDING_REGION_OPTIONS = ['', ...HUNAN_PREFECTURE_CITIES]
 export const BUILDING_ATTR_OPTIONS = ['', '重点楼盘', '常规楼盘']
 export const BUILDING_TYPE_OPTIONS = ['', '毛坯', '精装']
 
-export function filterBuildings(list, { keyword = '', region = '', attr = '', type = '' } = {}) {
+export function filterBuildings(list, { keyword = '', region = '', district = '', attr = '', type = '' } = {}) {
   const q = String(keyword || '').trim().toLowerCase()
+  const dist = String(district || '').trim()
   return (Array.isArray(list) ? list : []).filter((row) => {
-    if (region) {
+    if (dist) {
+      if (String(row.district || '') !== dist) return false
+      if (region && HUNAN_CITY_SET.has(region) && String(row.city || '') !== region) return false
+    } else if (region) {
       if (HUNAN_CITY_SET.has(region)) {
         if (String(row.city || '') !== region) return false
       } else if (row.district !== region) return false

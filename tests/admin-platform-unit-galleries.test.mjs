@@ -12,6 +12,8 @@ import {
   unitGalleryShareImagePath,
   pickUnitGalleryUploadUrl,
   normalizeUnitGalleryStoredUrl,
+  normalizeUnitGalleryLinkUrl,
+  filterUnitGalleryFolders,
   unitGalleryImageDisplayUrl
 } from '../utils/admin-platform-unit-galleries.mjs'
 
@@ -72,6 +74,19 @@ test('buildUnitGallerySharePayload keeps public image paths only', () => {
   assert.equal(payload.sheets[0].url, '/public/ug/a.jpg')
   assert.match(payload.title, /新芙蓉之都/)
   assert.equal(unitGalleryShareImagePath('https://x/public/b.png'), '/public/b.png')
+})
+
+test('filterUnitGalleryFolders matches name and remark', () => {
+  const rows = [
+    { id: '1', name: '8栋808室-120㎡', remark: '' },
+    { id: '2', name: '9栋201室-90㎡', remark: '样板间' }
+  ]
+  assert.equal(filterUnitGalleryFolders(rows, '808').length, 1)
+  assert.equal(filterUnitGalleryFolders(rows, '样板').length, 1)
+})
+
+test('normalizeUnitGalleryLinkUrl adds https scheme', () => {
+  assert.equal(normalizeUnitGalleryLinkUrl('example.com/x'), 'https://example.com/x')
 })
 
 test('demo seed images load for 新芙蓉之都 first folder', () => {

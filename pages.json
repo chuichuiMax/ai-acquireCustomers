@@ -127,7 +127,8 @@
 				{
 					"path": "unit-gallery",
 					"style": {
-						"navigationBarTitleText": "户型图库"
+						"navigationBarTitleText": "户型图库",
+						"enablePullDownRefresh": true
 					}
 				},
 				{

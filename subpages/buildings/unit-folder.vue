@@ -21,7 +21,18 @@
         >{{ tab }}</text>
       </view>
 
-      <view class="select-card">
+      <view v-if="isLinkTab" class="link-panel">
+        <view v-for="row in links" :key="row.id" class="link-card">
+          <text class="link-type">{{ row.materialType || '链接' }}</text>
+          <text class="link-url" @click.stop="copyLink(row.url)">{{ row.url }}</text>
+          <text class="link-meta">{{ row.uploader || '—' }} · {{ row.uploadedAt || '—' }}</text>
+        </view>
+        <view v-if="!links.length" class="empty">
+          <text>当前还没有链接</text>
+        </view>
+      </view>
+
+      <view v-else class="select-card">
         <text class="select-line">{{ addressLine }}</text>
         <text v-if="unitLabel" class="select-sub">{{ unitLabel }}</text>
         <view class="select-toolbar">
@@ -37,7 +48,7 @@
         </view>
       </view>
 
-      <view v-if="visibleImages.length" class="photo-grid">
+      <view v-if="!isLinkTab && visibleImages.length" class="photo-grid">
         <view v-for="item in visibleImages" :key="item.id" class="photo-card">
           <view class="photo-frame" @click="toggleSelect(item.id)">
             <image class="photo-img" :src="imageSrc(item)" mode="aspectFill" @click.stop="preview(item)" />
@@ -50,11 +61,11 @@
           <text v-if="showSpaceTag(item)" class="photo-tag">{{ spaceTag(item) }}</text>
         </view>
       </view>
-      <view v-else class="empty">
+      <view v-else-if="!isLinkTab" class="empty">
         <text>当前分类还没有图片</text>
       </view>
 
-      <view class="upload-tip">
+      <view v-if="!isLinkTab" class="upload-tip">
         <text class="tip-icon">ⓘ</text>
         <text class="tip-text">点击底部「上传」：毛坯图 / 效果图需选择空间，平面图不显示空间选项。</text>
       </view>
@@ -63,9 +74,46 @@
 
     <view class="footer" :style="{ paddingBottom: safeBottom + 'px' }">
       <view class="footer-actions">
-        <view class="btn btn-primary" @click="openUpload">+ 上传</view>
-        <view class="btn btn-outline" :class="{ disabled: sharing }" @click="generateH5">
+        <view class="btn btn-primary" @click="isLinkTab ? openLinkUpload() : openUpload()">
+          {{ isLinkTab ? '+ 上传链接' : '+ 上传' }}
+        </view>
+        <view v-if="!isLinkTab" class="btn btn-outline" :class="{ disabled: sharing }" @click="generateH5">
           {{ sharing ? '生成中…' : '生成 H5 分享页' }}
+        </view>
+      </view>
+    </view>
+
+    <view v-if="linkUploadOpen" class="modal-mask" @click="closeLinkUpload">
+      <view class="modal-sheet" @click.stop>
+        <text class="modal-title">上传链接</text>
+        <view class="form-row">
+          <text class="form-label required">素材类型</text>
+          <scroll-view class="space-scroll" scroll-x>
+            <text
+              v-for="sp in linkMaterialOptions"
+              :key="sp"
+              class="space-chip"
+              :class="{ active: linkMaterialType === sp }"
+              @click="linkMaterialType = sp"
+            >{{ sp }}</text>
+          </scroll-view>
+        </view>
+        <view class="form-row">
+          <text class="form-label required">上传链接</text>
+          <textarea
+            class="link-input"
+            :value="linkUrl"
+            placeholder="https://"
+            :maxlength="-1"
+            :show-confirm-bar="false"
+            @input="onLinkUrlInput"
+          />
+        </view>
+        <view class="modal-footer">
+          <view class="btn btn-ghost" @click="closeLinkUpload">取消</view>
+          <view class="btn btn-primary" :class="{ disabled: linkSaving }" @click="submitLinkUpload">
+            {{ linkSaving ? '保存中…' : '确定' }}
+          </view>
         </view>
       </view>
     </view>
@@ -127,6 +175,7 @@ import {
 import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import { exportAdminPlatformBundle, syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import {
+  UNIT_GALLERY_FOLDER_TABS,
   UNIT_GALLERY_MATERIAL_TABS,
   UNIT_GALLERY_SPACES,
   appendUnitGalleryImages,
@@ -138,7 +187,10 @@ import {
   unitGalleryImageName,
   unitGalleryImageDisplayUrl,
   unitGalleryImagesForFolder,
+  unitGalleryLinksForFolder,
   mergeUnitGalleryImagesFromServer,
+  mergeUnitGalleryLinksFromServer,
+  normalizeUnitGalleryLinkUrl,
   pickUnitGalleryUploadUrl,
   normalizeUnitGalleryStoredUrl,
   unitImageFileLabel,
@@ -156,8 +208,10 @@ export default {
       folderLoading: true,
       unitLabel: '',
       images: [],
+      links: [],
       activeTab: '毛坯图',
-      materialTabs: UNIT_GALLERY_MATERIAL_TABS,
+      materialTabs: UNIT_GALLERY_FOLDER_TABS,
+      linkMaterialOptions: UNIT_GALLERY_MATERIAL_TABS,
       selectedIds: [],
       uploadOpen: false,
       uploading: false,
@@ -165,6 +219,10 @@ export default {
       uploadSpace: '客厅',
       uploadSlots: [null, null],
       spaceOptions: UNIT_GALLERY_SPACES,
+      linkUploadOpen: false,
+      linkUrl: '',
+      linkMaterialType: '毛坯图',
+      linkSaving: false,
       uploader: '当前用户',
       safeBottom: 0,
       scrollPadHeight: FOOTER_ACTION_HEIGHT + 24
@@ -182,6 +240,9 @@ export default {
     },
     visibleImages() {
       return this.images.filter((item) => item.materialType === this.activeTab)
+    },
+    isLinkTab() {
+      return this.activeTab === '链接'
     }
   },
   async onLoad(options) {
@@ -207,6 +268,7 @@ export default {
       /* ignore */
     }
     await this.reloadImages()
+    await this.reloadLinks()
     if (this.folder) {
       uni.setNavigationBarTitle({ title: formatUnitFolderLabel(this.folder) })
     }
@@ -217,6 +279,7 @@ export default {
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     await this.reloadImages()
+    await this.reloadLinks()
   },
   methods: {
     async retryLoad() {
@@ -232,6 +295,7 @@ export default {
       this.folder = findUnitGalleryFolder(folderId)
       this.folderLoading = false
       await this.reloadImages()
+      await this.reloadLinks()
     },
     async loadBuilding(id) {
       if (!id) {
@@ -259,6 +323,16 @@ export default {
       this.images = unitGalleryImagesForFolder(this.folder.id)
       const visible = new Set(this.visibleImages.map((row) => row.id))
       this.selectedIds = this.selectedIds.filter((id) => visible.has(id))
+    },
+    async reloadLinks() {
+      if (!this.folder) return
+      try {
+        const data = await mpAdminPlatformApi.listUnitGalleryLinks(this.folder.id)
+        mergeUnitGalleryLinksFromServer(this.folder.id, data?.links || data)
+      } catch {
+        /* 使用本地缓存 */
+      }
+      this.links = unitGalleryLinksForFolder(this.folder.id)
     },
     switchTab(tab) {
       this.activeTab = tab
@@ -297,6 +371,60 @@ export default {
       const src = this.imageSrc(item)
       if (!src) return
       uni.previewImage({ urls: [src], current: src })
+    },
+    openLinkUpload() {
+      this.linkUrl = ''
+      this.linkMaterialType = '毛坯图'
+      this.linkUploadOpen = true
+    },
+    closeLinkUpload() {
+      if (this.linkSaving) return
+      this.linkUploadOpen = false
+    },
+    onLinkUrlInput(event) {
+      this.linkUrl = event.detail.value
+    },
+    copyLink(url) {
+      const target = normalizeUnitGalleryLinkUrl(url)
+      if (!target) return
+      uni.setClipboardData({
+        data: target,
+        success: () =>
+          uni.showToast({
+            title: '链接已复制，请在浏览器打开',
+            icon: 'none',
+            duration: 2500
+          })
+      })
+    },
+    async submitLinkUpload() {
+      if (!this.folder || !this.building) return
+      const normalized = normalizeUnitGalleryLinkUrl(this.linkUrl)
+      if (!normalized || !/^https?:\/\/.+/i.test(normalized)) {
+        uni.showToast({ title: '请输入有效链接', icon: 'none' })
+        return
+      }
+      this.linkSaving = true
+      try {
+        await mpAdminPlatformApi.createUnitGalleryLink({
+          folderId: this.folder.id,
+          buildingId: this.building.id,
+          materialType: this.linkMaterialType,
+          url: normalized
+        })
+        await syncAdminPlatformBundle(
+          () => mpAdminPlatformApi.getBundle(),
+          (bundle) => mpAdminPlatformApi.putBundle(bundle)
+        )
+        this.activeTab = '链接'
+        await this.reloadLinks()
+        this.closeLinkUpload()
+        uni.showToast({ title: '链接已保存', icon: 'success' })
+      } catch (err) {
+        uni.showToast({ title: (err && err.message) || '保存失败', icon: 'none' })
+      } finally {
+        this.linkSaving = false
+      }
     },
     openUpload() {
       this.uploadSlots = [null, null]
@@ -491,6 +619,50 @@ export default {
   color: #e83b35;
   font-weight: 600;
   border-bottom: 2px solid #e83b35;
+}
+.link-panel {
+  margin: 12px 12px 0;
+  padding-bottom: 16px;
+}
+.link-card {
+  margin-bottom: 14px;
+  padding: 18px 16px 16px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+.link-type {
+  display: block;
+  font-size: 16px;
+  color: #e83b35;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.link-url {
+  display: block;
+  margin-top: 12px;
+  font-size: 15px;
+  color: #2563eb;
+  word-break: break-all;
+  line-height: 1.55;
+  padding: 4px 0;
+}
+.link-meta {
+  display: block;
+  margin-top: 12px;
+  font-size: 13px;
+  color: #999;
+  line-height: 1.4;
+}
+.link-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 96px;
+  padding: 14px;
+  font-size: 16px;
+  line-height: 1.5;
+  background: #f5f5f5;
+  border-radius: 10px;
 }
 .select-card {
   margin: 10px 12px 0;

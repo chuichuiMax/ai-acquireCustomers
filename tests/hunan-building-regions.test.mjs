@@ -8,6 +8,7 @@ import {
   HUNAN_PREFECTURE_CITIES,
   filterBuildings
 } from '../utils/admin-platform-buildings.mjs'
+import { buildingDistrictFilterOptions, hunanDistrictsForCity } from '../utils/hunan-region-tree.mjs'
 import { BUILDING_SEED } from '../utils/admin-platform-seed.mjs'
 import { normalizeBuildingRow } from '../utils/admin-platform-store.mjs'
 
@@ -31,5 +32,14 @@ test('filterBuildings matches city when region is a Hunan prefecture city', () =
 test('buildings page maps region selection to city query param', () => {
   const page = readFileSync(resolve(repoRoot, 'pages/buildings/buildings.vue'), 'utf8')
   assert.match(page, /query\.city = this\.region/)
+  assert.match(page, /query\.district = this\.district/)
   assert.match(page, /pickRegion[\s\S]*resetAndLoad/)
+})
+
+test('Changsha district filter options match backend REGION_TREE', () => {
+  const districts = hunanDistrictsForCity('长沙市')
+  assert.ok(districts.includes('芙蓉区'))
+  assert.ok(districts.includes('岳麓区'))
+  assert.ok(districts.includes('浏阳市'))
+  assert.equal(buildingDistrictFilterOptions('长沙市')[1], '芙蓉区')
 })

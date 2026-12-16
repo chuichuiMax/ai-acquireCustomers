@@ -2,12 +2,16 @@ import { buildingIdOf, isFallbackBuildingId, sameBuildingId } from './admin-plat
 import {
   loadUnitGalleries,
   loadUnitGalleryImages,
+  loadUnitGalleryLinks,
   saveUnitGalleries,
-  saveUnitGalleryImages
+  saveUnitGalleryImages,
+  saveUnitGalleryLinks
 } from './admin-platform-store.mjs'
 import { mediaUrl, publicMediaUrl } from './request.js'
 
 export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图']
+
+export const UNIT_GALLERY_FOLDER_TABS = [...UNIT_GALLERY_MATERIAL_TABS, '链接']
 
 /** 与 PC `BuildingUnitFolderView` 空间选项一致 */
 export const UNIT_GALLERY_SPACES = [
@@ -144,6 +148,20 @@ export function normalizeUnitGalleryStoredUrl(url) {
   return String(url || '').trim()
 }
 
+export function normalizeUnitGalleryLinkUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw)) return raw
+  return `https://${raw.replace(/^\/+/, '')}`
+}
+
+export function filterUnitGalleryFolders(folders, keyword) {
+  const rows = Array.isArray(folders) ? folders : []
+  const q = String(keyword || '').trim().toLowerCase()
+  if (!q) return rows
+  return rows.filter((row) => [row.name, row.remark].join(' ').toLowerCase().includes(q))
+}
+
 /** 勾选户型图 → `mpEncyclopediaApi.createShare` 请求体（与 PC `shareSelected` 一致） */
 export function buildUnitGallerySharePayload(building = {}, folder = {}, picked = [], unitLabel = '') {
   const images = Array.isArray(picked) ? picked : []
@@ -227,9 +245,54 @@ export function mergeUnitGalleryImagesFromServer(folderId, serverRows) {
   return remote
 }
 
+export function mergeUnitGalleriesFromServer(buildingId, unitId, serverRows) {
+  const bid = String(buildingId ?? '').trim()
+  if (!bid) return []
+  const uid = String(unitId ?? '').trim()
+  const remote = Array.isArray(serverRows) ? serverRows : []
+  const all = loadUnitGalleries()
+  const others = all.filter((row) => {
+    if (String(row.buildingId) !== bid) return true
+    if (!uid) return false
+    return String(row.unitId || '') !== uid
+  })
+  saveUnitGalleries([...remote, ...others])
+  return remote
+}
+
+export function mergeUnitGalleryLinksFromServer(folderId, serverRows) {
+  const fid = String(folderId ?? '').trim()
+  if (!fid) return []
+  const remote = (Array.isArray(serverRows) ? serverRows : []).map((row) => ({
+    ...row,
+    url: normalizeUnitGalleryLinkUrl(row.url)
+  }))
+  const others = loadUnitGalleryLinks().filter((row) => String(row.folderId) !== fid)
+  saveUnitGalleryLinks([...remote, ...others])
+  return remote
+}
+
+export function unitGalleryLinksForFolder(folderId) {
+  const id = String(folderId ?? '')
+  if (!id) return []
+  return loadUnitGalleryLinks()
+    .filter((row) => String(row.folderId) === id)
+    .map((row) => ({
+      ...row,
+      url: normalizeUnitGalleryLinkUrl(row.url)
+    }))
+}
+
 export function findUnitGalleryFolder(folderId) {
   const id = String(folderId ?? '')
   return loadUnitGalleries().find((row) => String(row.id) === id) || null
 }
 
-export { loadUnitGalleries, loadUnitGalleryImages, saveUnitGalleries, saveUnitGalleryImages }
+export {
+  loadUnitGalleries,
+  loadUnitGalleryImages,
+  loadUnitGalleryLinks,
+  saveUnitGalleries,
+  saveUnitGalleryImages,
+  saveUnitGalleryLinks
+}

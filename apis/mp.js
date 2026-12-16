@@ -623,7 +623,19 @@ export const mpEstateBuildingApi = {
       url: '/api/mp/estate-buildings/unit-gallery-images/upload',
       filePath,
       name: 'file'
+    }),
+  listUnitGalleries: (buildingId, params = {}) => {
+    const query = Object.entries(params)
+      .filter(([, value]) => value !== '' && value != null)
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+      .join('&')
+    const suffix = query ? `?${query}` : ''
+    return request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(buildingId)}/unit-galleries${suffix}`,
+      silentAuth: true,
+      timeout: 15000
     })
+  }
 }
 
 export const mpEmployeeApi = {
@@ -648,6 +660,20 @@ export const mpAdminPlatformApi = {
   listUnitGalleryImages: (folderId) =>
     request({
       url: `/api/mp/admin-platform/unit-gallery-images?folderId=${encodeURIComponent(folderId)}`,
+      silentAuth: true,
+      timeout: 15000
+    }),
+  listUnitGalleryLinks: (folderId) =>
+    request({
+      url: `/api/mp/admin-platform/unit-gallery-links?folderId=${encodeURIComponent(folderId)}`,
+      silentAuth: true,
+      timeout: 15000
+    }),
+  createUnitGalleryLink: (data) =>
+    request({
+      url: '/api/mp/admin-platform/unit-gallery-links',
+      method: 'POST',
+      data,
       silentAuth: true,
       timeout: 15000
     }),
