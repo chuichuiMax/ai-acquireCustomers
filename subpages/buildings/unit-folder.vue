@@ -51,7 +51,23 @@
       <view v-if="!isLinkTab && visibleImages.length" class="photo-grid">
         <view v-for="item in visibleImages" :key="item.id" class="photo-card">
           <view class="photo-frame" @click="toggleSelect(item.id)">
-            <image class="photo-img" :src="imageSrc(item)" mode="aspectFill" @click.stop="preview(item)" />
+            <video
+              v-if="isVideoItem(item)"
+              class="photo-img photo-video"
+              :src="imageSrc(item)"
+              muted
+              :show-center-play-btn="true"
+              :controls="false"
+              object-fit="cover"
+              @click.stop="preview(item)"
+            />
+            <image
+              v-else
+              class="photo-img"
+              :src="imageSrc(item)"
+              mode="aspectFill"
+              @click.stop="preview(item)"
+            />
             <view class="photo-check" :class="{ on: isSelected(item.id) }" @click.stop="toggleSelect(item.id)">
               <text v-if="isSelected(item.id)" class="check-mark">✓</text>
             </view>
@@ -120,7 +136,7 @@
 
     <view v-if="uploadOpen" class="modal-mask" @click="closeUpload">
       <view class="modal-sheet" @click.stop>
-        <text class="modal-title">上传图片</text>
+        <text class="modal-title">上传图片/视频</text>
         <view class="form-row">
           <text class="form-label">楼盘详细地址</text>
           <text class="form-static">{{ addressLine }}</text>
@@ -142,14 +158,22 @@
           </scroll-view>
         </view>
         <view class="upload-slots">
+          <view v-for="(slot, index) in uploadSlots" :key="index" class="upload-slot filled">
+            <video
+              v-if="slot.kind === 'video'"
+              class="slot-img"
+              :src="slot.preview"
+              muted
+              object-fit="cover"
+            />
+            <image v-else class="slot-img" :src="slot.preview" mode="aspectFill" />
+          </view>
           <view
-            v-for="(slot, index) in uploadSlots"
-            :key="index"
+            v-if="uploadSlots.length < maxUploadFiles"
             class="upload-slot"
-            @click="pickUpload(index)"
+            @click="pickUpload"
           >
-            <image v-if="slot" class="slot-img" :src="slot" mode="aspectFill" />
-            <text v-else class="slot-plus">+</text>
+            <text class="slot-plus">+</text>
           </view>
         </view>
         <view class="modal-footer">
@@ -193,12 +217,15 @@ import {
   normalizeUnitGalleryLinkUrl,
   pickUnitGalleryUploadUrl,
   normalizeUnitGalleryStoredUrl,
+  unitGalleryMediaTypeFromUpload,
+  isUnitGalleryVideoItem,
   unitImageFileLabel,
   unitImageSpaceTag
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import { buildEncyclopediaH5Link, extractShareId } from '../../utils/encyclopedia-share.mjs'
 
 const FOOTER_ACTION_HEIGHT = 58
+const MAX_UPLOAD_FILES = 9
 
 export default {
   data() {
@@ -217,7 +244,8 @@ export default {
       uploading: false,
       sharing: false,
       uploadSpace: '客厅',
-      uploadSlots: [null, null],
+      uploadSlots: [],
+      maxUploadFiles: MAX_UPLOAD_FILES,
       spaceOptions: UNIT_GALLERY_SPACES,
       linkUploadOpen: false,
       linkUrl: '',
@@ -351,6 +379,9 @@ export default {
     imageSrc(item) {
       return unitGalleryImageDisplayUrl(item && item.url)
     },
+    isVideoItem(item) {
+      return isUnitGalleryVideoItem(item)
+    },
     isSelected(id) {
       return this.selectedIds.includes(id)
     },
@@ -370,6 +401,10 @@ export default {
     preview(item) {
       const src = this.imageSrc(item)
       if (!src) return
+      if (isUnitGalleryVideoItem(item)) {
+        uni.previewMedia({ sources: [{ url: src, type: 'video' }], current: 0 })
+        return
+      }
       uni.previewImage({ urls: [src], current: src })
     },
     openLinkUpload() {
@@ -427,34 +462,40 @@ export default {
       }
     },
     openUpload() {
-      this.uploadSlots = [null, null]
+      this.uploadSlots = []
       this.uploadSpace = '客厅'
       this.uploadOpen = true
     },
     closeUpload() {
       if (this.uploading) return
       this.uploadOpen = false
-      this.uploadSlots = [null, null]
+      this.uploadSlots = []
     },
-    pickUpload(index) {
+    pickUpload() {
       if (this.uploading) return
-      uni.chooseImage({
-        count: 1,
-        sizeType: ['compressed'],
+      const remain = this.maxUploadFiles - this.uploadSlots.length
+      if (remain <= 0) return
+      uni.chooseMedia({
+        count: remain,
+        mediaType: ['image', 'video'],
         sourceType: ['album', 'camera'],
+        maxDuration: 120,
         success: (res) => {
-          const path = res.tempFilePaths && res.tempFilePaths[0]
-          if (!path) return
-          const slots = [...this.uploadSlots]
-          slots[index] = path
-          this.uploadSlots = slots
+          const list = res.tempFiles || []
+          if (!list.length) return
+          const added = list.map((file) => ({
+            path: file.tempFilePath,
+            preview: file.thumbTempFilePath || file.tempFilePath,
+            kind: file.fileType === 'video' ? 'video' : 'image'
+          }))
+          this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
         }
       })
     },
     async submitUpload() {
-      const paths = this.uploadSlots.filter(Boolean)
+      const paths = this.uploadSlots
       if (!paths.length) {
-        uni.showToast({ title: '请上传图片', icon: 'none' })
+        uni.showToast({ title: '请上传图片或视频', icon: 'none' })
         return
       }
       if (this.activeTab !== '平面图' && !this.uploadSpace) {
@@ -466,14 +507,18 @@ export default {
       const created = []
       try {
         for (let i = 0; i < paths.length; i += 1) {
-          const localPath = await compressImagePath(paths[i])
+          const slot = paths[i]
+          const localPath =
+            slot.kind === 'video' ? slot.path : await compressImagePath(slot.path)
           const upload = await mpEstateBuildingApi.uploadUnitGalleryImage(localPath)
           const url = normalizeUnitGalleryStoredUrl(pickUnitGalleryUploadUrl(upload))
           if (!url) throw new Error('上传失败')
           if (!url.startsWith('/public/')) {
-            throw new Error('图片未写入公有存储，无法分享，请升级服务端后重试')
+            throw new Error('素材未写入公有存储，无法分享，请升级服务端后重试')
           }
-          const fileStem = `IMG_${todayUnitGalleryDate().replace(/\./g, '')}_${String(i + 1).padStart(3, '0')}.jpg`
+          const mediaType = unitGalleryMediaTypeFromUpload(upload)
+          const ext = mediaType === 'video' ? '.mp4' : '.jpg'
+          const fileStem = `${mediaType === 'video' ? 'VID' : 'IMG'}_${todayUnitGalleryDate().replace(/\./g, '')}_${String(i + 1).padStart(3, '0')}${ext}`
           const space = this.activeTab === '平面图' ? '' : this.uploadSpace
           created.push({
             id: `ugi-${Date.now()}-${i}`,
@@ -483,6 +528,7 @@ export default {
             space,
             name: unitGalleryImageName(fileStem, space),
             url,
+            mediaType,
             uploadedAt: todayUnitGalleryDate(),
             uploader: this.uploader
           })

@@ -35,6 +35,14 @@ export const UNIT_GALLERY_SPACES = [
   '客房'
 ]
 
+const UNIT_GALLERY_VIDEO_EXT = /\.(mp4|mov|webm|m4v)(\?|#|$)/i
+
+export function isUnitGalleryVideoItem(item) {
+  if (item?.mediaType === 'video') return true
+  if (item?.mediaType === 'image') return false
+  return UNIT_GALLERY_VIDEO_EXT.test(String(item?.url || ''))
+}
+
 /** PC `displayName(fileName, room)` */
 export function unitGalleryImageName(fileName, space) {
   const base = String(fileName || '图片').replace(/\.[^.]+$/, '') || '图片'
@@ -96,16 +104,26 @@ export function buildUnitGalleryH5ShareLink(building = {}, folder = {}, imageIds
 
 /** 与 PC `BuildingUnitFolderView.shareImagePath` 一致：百科分享只接受 `/public/` 路径 */
 export function unitGalleryShareImagePath(url) {
-  const raw = String(url || '').split('?')[0].split('#')[0]
+  let raw = String(url || '').split('?')[0].split('#')[0].trim()
+  if (!raw) return raw
+  if (raw.startsWith('/public/http')) {
+    return unitGalleryShareImagePath(raw.slice('/public/'.length))
+  }
   if (raw.startsWith('/public/')) return raw
   try {
     if (/^https?:\/\//i.test(raw)) {
       const { pathname } = new URL(raw)
       if (pathname.startsWith('/public/')) return pathname
+      for (const marker of ['/images/estate-unit-gallery/', '/videos/estate-unit-gallery/']) {
+        const idx = pathname.indexOf(marker)
+        if (idx >= 0) return `/public${pathname.slice(idx)}`
+      }
     }
   } catch {
     return raw
   }
+  if (/^(images|videos)\/estate-unit-gallery\//.test(raw)) return `/public/${raw}`
+  if (raw.startsWith('public/')) return `/${raw}`
   return raw
 }
 
@@ -139,6 +157,13 @@ export function pickUnitGalleryUploadUrl(payload) {
       (body.data && (body.data.image_url || body.data.url)) ||
       ''
   ).trim()
+}
+
+export function unitGalleryMediaTypeFromUpload(payload) {
+  const body = payload && typeof payload === 'object' ? payload : {}
+  if (body.mediaType === 'video') return 'video'
+  if (body.mediaType === 'image') return 'image'
+  return UNIT_GALLERY_VIDEO_EXT.test(pickUnitGalleryUploadUrl(body)) ? 'video' : 'image'
 }
 
 /** 保存到图库记录时优先保留可分享的 `/public/` 相对路径 */

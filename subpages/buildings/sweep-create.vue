@@ -51,7 +51,7 @@
         />
       </view>
 
-      <view class="field">
+      <view v-if="showCompetitorField" class="field">
         <text class="label required">竞品公司</text>
         <picker mode="selector" :range="competitorOptions" :value="competitorIndex" @change="onCompetitorChange">
           <view class="picker" :class="{ placeholder: !form.competitor }">
@@ -84,6 +84,7 @@ import {
 } from '../../utils/estate-buildings.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
+const SWEEP_DECOR_DECORATED = 'X (已装修)'
 
 export default {
   data() {
@@ -106,6 +107,11 @@ export default {
         situation: '',
         competitor: ''
       }
+    }
+  },
+  computed: {
+    showCompetitorField() {
+      return this.form.decorStatus === SWEEP_DECOR_DECORATED
     }
   },
   async onLoad(options) {
@@ -146,9 +152,9 @@ export default {
       const value = this.decorOptions[index] || ''
       this.form.decorStatus = value
       this.form.situation = situationForDecor(value)
-      if (value === 'X (已装修)' && !this.form.competitor) {
-        this.form.competitor = '点石'
-        this.competitorIndex = this.competitorOptions.indexOf('点石')
+      if (value !== SWEEP_DECOR_DECORATED) {
+        this.form.competitor = ''
+        this.competitorIndex = -1
       }
     },
     onCompetitorChange(e) {
@@ -166,8 +172,12 @@ export default {
         uni.showToast({ title: '请完整填写户型、门牌号、面积', icon: 'none' })
         return
       }
-      if (!this.form.decorStatus || !this.form.competitor) {
-        uni.showToast({ title: '请选择装修方式与竞品公司', icon: 'none' })
+      if (!this.form.decorStatus) {
+        uni.showToast({ title: '请选择装修方式', icon: 'none' })
+        return
+      }
+      if (this.form.decorStatus === SWEEP_DECOR_DECORATED && !this.form.competitor) {
+        uni.showToast({ title: '请选择竞品公司', icon: 'none' })
         return
       }
       if (this.submitting) return
@@ -181,7 +191,8 @@ export default {
         area: String(this.form.area).trim(),
         decorStatus: this.form.decorStatus,
         situation: String(this.form.situation || situationForDecor(this.form.decorStatus)).trim(),
-        competitor: this.form.competitor,
+        competitor:
+          this.form.decorStatus === SWEEP_DECOR_DECORATED ? this.form.competitor : '',
         filler,
         filledAt: formatSweepFilledAt()
       })
