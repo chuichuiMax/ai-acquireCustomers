@@ -1,0 +1,24 @@
+{
+  "description": "仅在微信开发者工具「导入」仓库根目录 ai-acquireCustomers 时使用：将此文件复制为 project.config.json，并先 HBuilderX 编译出 unpackage/dist/dev/mp-weixin。",
+  "miniprogramRoot": "unpackage/dist/dev/mp-weixin/",
+  "compileType": "miniprogram",
+  "appid": "wxbc1fd0b5d620f2c6",
+  "projectname": "ai-acquireCustomers",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": false,
+    "minified": false,
+    "newFeature": true,
+    "bigPackageSizeSupport": true
+  },
+  "packOptions": {
+    "ignore": []
+  },
+  "condition": {
+    "search": { "current": -1, "list": [] },
+    "conversation": { "current": -1, "list": [] },
+    "game": { "current": -1, "list": [] },
+    "miniprogram": { "current": -1, "list": [] }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "description": "由 uni 编译到 unpackage/dist/dev/mp-weixin 后，请用微信开发者工具打开该目录（本文件会复制到编译目录，勿填 miniprogramRoot）。若必须打开仓库根目录，请改用 project.config.root-import.json 并重命名为 project.config.json。",
+  "compileType": "miniprogram",
+  "appid": "wxbc1fd0b5d620f2c6",
+  "projectname": "ai-acquireCustomers",
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "postcss": false,
+    "minified": false,
+    "newFeature": true,
+    "bigPackageSizeSupport": true
+  },
+  "packOptions": {
+    "ignore": []
+  },
+  "condition": {
+    "search": { "current": -1, "list": [] },
+    "conversation": { "current": -1, "list": [] },
+    "game": { "current": -1, "list": [] },
+    "miniprogram": { "current": -1, "list": [] }
+  }
+}
