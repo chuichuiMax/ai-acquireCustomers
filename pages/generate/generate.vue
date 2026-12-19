@@ -5,6 +5,7 @@
     :class="{ 'page-type-selection': !typeStepDone && isDecorTab }"
   >
     <canvas type="2d" id="templateThumbCanvas" class="template-thumb-canvas"></canvas>
+    <canvas type="2d" id="xhsCompositeCanvas" class="xhs-composite-canvas"></canvas>
     <view class="entries">
       <view
         v-for="item in entries"
@@ -260,13 +261,11 @@
             </view>
             <view v-if="coverMode === 'builtin'" class="xhs-card">
               <view class="xhs-preview-frame">
-                <image class="xhs-preview-image" :src="previewPhotoSrc" mode="aspectFill" />
-                <canvas
-                  type="2d"
-                  id="xhsCompositeCanvas"
-                  class="xhs-preview-canvas"
-                  :class="{ 'canvas-off': compositeFallback }"
-                ></canvas>
+                <image
+                  class="xhs-preview-image"
+                  :src="compositePreviewSrc || previewPhotoSrc"
+                  mode="aspectFill"
+                />
               </view>
               <text class="xhs-card-label">模板叠加效果</text>
               <text v-if="selectedTemplateTitle" class="xhs-card-sub">{{ selectedTemplateTitle }}</text>
@@ -585,6 +584,7 @@ export default {
       resumeAfterPicker: false,
       compositeFallback: false,
       compositeToken: 0,
+      compositePreviewSrc: '',
       previewPhotoLocal: '',
       previewError: '',
       homeTypeCardSize: null,
@@ -848,15 +848,18 @@ export default {
     coverPhotoSrc() {
       this.previewPhotoLocal = ''
       this.previewError = ''
+      this.compositePreviewSrc = ''
       this.queueCoverComposite()
     },
     templateOverlaySrc() {
       this.previewError = ''
+      this.compositePreviewSrc = ''
       this.queueCoverComposite()
     },
     coverMode() {
       this.previewError = ''
       this.previewPhotoLocal = ''
+      this.compositePreviewSrc = ''
       this.compositeFallback = this.coverMode !== 'builtin'
       this.queueCoverComposite()
     },
@@ -958,11 +961,13 @@ export default {
         this.compositeFallback = true
         this.previewError = ''
         this.previewPhotoLocal = ''
+        this.compositePreviewSrc = ''
         return
       }
       const token = this.compositeToken + 1
       this.compositeToken = token
       this.compositeFallback = false
+      this.compositePreviewSrc = ''
       this.$nextTick(() => {
         this.drawCoverComposite(token)
       })
@@ -1226,7 +1231,7 @@ export default {
           ctx.drawImage(photo, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, width, height)
           if (useDedicatedOverlay) {
             ctx.drawImage(overlayImage, 0, 0, width, height)
-            this.compositeFallback = false
+            this.exportCoverComposite(canvas, token, width, height)
             return
           }
           let overlayData = null
@@ -1250,7 +1255,7 @@ export default {
               const photoData = ctx.getImageData(0, 0, width, height)
               sourceOver(photoData.data, overlayData.data)
               ctx.putImageData(photoData, 0, 0)
-              this.compositeFallback = false
+              this.exportCoverComposite(canvas, token, width, height)
           } else if (overlayImage) {
             this.compositeFallback = true
             this.previewError = '模板叠加处理失败，请更换模板后重试'
@@ -1264,6 +1269,30 @@ export default {
             this.previewError = '封面原图或模板加载失败，请检查网络后重试'
           }
         }
+    },
+    exportCoverComposite(canvas, token, width, height) {
+      uni.canvasToTempFilePath({
+        canvas,
+        fileType: 'png',
+        destWidth: width,
+        destHeight: height,
+        success: (output) => {
+          if (token !== this.compositeToken) return
+          const path = (output && output.tempFilePath) || ''
+          if (!path) {
+            this.compositeFallback = true
+            this.previewError = '模板叠加处理失败，请更换模板后重试'
+            return
+          }
+          this.compositePreviewSrc = path
+          this.compositeFallback = false
+        },
+        fail: () => {
+          if (token !== this.compositeToken) return
+          this.compositeFallback = true
+          this.previewError = '模板叠加处理失败，请更换模板后重试'
+        }
+      })
     },
     handleCoverPreviewImageError() {
       if (!this.previewPhotoLocal) this.previewError = '封面原图加载失败，请检查网络后重试'
@@ -1299,6 +1328,7 @@ export default {
       this.closeRegion()
       this.previewPhotoLocal = ''
       this.previewError = ''
+      this.compositePreviewSrc = ''
       this.compositeFallback = false
       this.compositeToken += 1
       this.aiCoverPromptVariant = AI_COVER_SMART_RANDOM_VARIANT
@@ -2383,17 +2413,13 @@ export default {
   border-radius: 12px;
   background: #fff;
 }
-.xhs-preview-image,
-.xhs-preview-canvas {
+.xhs-preview-image {
   position: absolute;
   left: 0;
   top: 0;
   width: 100%;
   height: 100%;
   display: block;
-}
-.xhs-preview-canvas.canvas-off {
-  opacity: 0;
 }
 .xhs-card-label {
   display: block;
@@ -2739,14 +2765,21 @@ input,
   overflow: hidden;
   background: #d9d9d9;
 }
-.template-thumb-canvas {
+.template-thumb-canvas,
+.xhs-composite-canvas {
   position: fixed;
   left: -10000px;
   top: -10000px;
-  width: 216px;
-  height: 288px;
   opacity: 0;
   pointer-events: none;
+}
+.template-thumb-canvas {
+  width: 216px;
+  height: 288px;
+}
+.xhs-composite-canvas {
+  width: 270px;
+  height: 360px;
 }
 .tpl-image {
   display: block;
