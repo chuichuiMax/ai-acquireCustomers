@@ -15,7 +15,10 @@ import {
   isVideoCoverBusy,
   isVideoCoverReady,
   mergeProductionRecords,
+  resolveVideoAudioMode,
   sameVideoMedia,
+  subtitleSegmentLimit,
+  subtitleSubmitError,
   stabilizeVideoJob,
   videoCoverStatusText,
   videoHeadline,
@@ -47,8 +50,8 @@ test('video quote uses the model rate per second', () => {
   )
 })
 
-test('mini program caps video materials at 5', () => {
-  assert.equal(MP_VIDEO_MAX_MATERIALS, 5)
+test('mini program caps video materials at 8', () => {
+  assert.equal(MP_VIDEO_MAX_MATERIALS, 8)
 })
 
 test('defaultVideoModelId prefers default then first model', () => {
@@ -144,7 +147,43 @@ test('canSubmitVideo requires core fields and ready images', () => {
     tag_ids: []
   }
   assert.equal(canSubmitVideo({ form, images: [{ id: 'local-1', role: 'reference' }] }), false)
-  assert.equal(canSubmitVideo({ form, images: [{ id: 'img-1', role: 'reference' }] }), true)
+  assert.equal(
+    canSubmitVideo({
+      form: { ...form, with_cover: false, cover_title: '', cover_subtitle: '' },
+      images: [{ id: 'img-1', role: 'reference' }]
+    }),
+    true
+  )
+  assert.equal(
+    canSubmitVideo({
+      form: { ...form, with_audio: true, audio_mode: 'auto', audio_id: '' },
+      images: [{ id: 'img-1', role: 'reference' }]
+    }),
+    true
+  )
+  assert.equal(
+    canSubmitVideo({
+      form: { ...form, with_audio: true, audio_mode: 'library', audio_id: '' },
+      images: [{ id: 'img-1', role: 'reference' }]
+    }),
+    false
+  )
+  assert.equal(
+    canSubmitVideo({
+      form: { ...form, with_audio: true, audio_mode: 'library', audio_id: 'audio-1' },
+      images: [{ id: 'img-1', role: 'reference' }]
+    }),
+    true
+  )
+})
+
+test('resolveVideoAudioMode prefers auto or library with audio_id', () => {
+  assert.equal(resolveVideoAudioMode({ with_audio: false }), '')
+  assert.equal(resolveVideoAudioMode({ with_audio: true, audio_mode: 'auto' }), 'auto')
+  assert.equal(resolveVideoAudioMode({ with_audio: true, audio_mode: 'library', audio_id: 'a1' }), 'library')
+  assert.equal(resolveVideoAudioMode({ with_audio: true, audio_id: 'a1' }), 'library')
+  assert.equal(resolveVideoAudioMode({ with_audio: true, audio_mode: 'library' }), 'library')
+  assert.equal(resolveVideoAudioMode({ with_audio: true }), '')
 })
 
 test('buildVideoCreatePayload uses silent model and cover fallback', () => {
@@ -158,6 +197,7 @@ test('buildVideoCreatePayload uses silent model and cover fallback', () => {
       aspect: '9:16',
       clarity: '720P',
       with_audio: true,
+      audio_mode: 'library',
       audio_id: 'audio-1',
       tag_ids: ['tag-1'],
       cover_image_id: ''
@@ -173,6 +213,95 @@ test('buildVideoCreatePayload uses silent model and cover fallback', () => {
   assert.equal(payload.cover_image_id, 'img-1')
   assert.equal(payload.image_roles['img-2'], 'reference')
   assert.equal(payload.count, '1')
+  assert.equal(payload.with_audio, true)
+  assert.equal(payload.with_cover, true)
+  assert.equal(payload.audio_mode, 'library')
+  assert.equal(payload.audio_id, 'audio-1')
+  assert.equal(payload.subtitle_enabled, false)
+  assert.deepEqual(payload.subtitle_lines, [])
+})
+
+test('subtitle helpers keep one handwritten line per ready image', () => {
+  assert.equal(subtitleSegmentLimit(5, 2), 18)
+  assert.equal(
+    subtitleSubmitError({
+      enabled: true,
+      images: [{ id: 'img-1' }, { id: 'img-2' }],
+      lines: ['客厅采光很好', '餐厅更显宽敞'],
+      duration: '5'
+    }),
+    ''
+  )
+  assert.equal(
+    subtitleSubmitError({
+      enabled: true,
+      images: [{ id: 'img-1' }, { id: 'img-2' }],
+      lines: ['客厅采光很好', ''],
+      duration: '5'
+    }),
+    '请为每张参考图填写字幕'
+  )
+  assert.equal(
+    subtitleSubmitError({
+      enabled: true,
+      images: [{ id: 'img-1' }, { id: 'img-2' }],
+      lines: ['客厅', '餐厅'],
+      duration: '5'
+    }),
+    ''
+  )
+  assert.equal(
+    subtitleSubmitError({
+      enabled: true,
+      images: [{ id: 'img-1' }, { id: 'img-2' }],
+      lines: ['厅', '餐厅'],
+      duration: '5'
+    }),
+    '每句字幕至少 2 个字'
+  )
+  const payload = buildVideoCreatePayload({
+    modelId: 'model-1',
+    form: {
+      prompt: 'desc',
+      cover_title: 't',
+      cover_subtitle: 's',
+      duration: '5',
+      aspect: '9:16',
+      clarity: '720P',
+      with_audio: false,
+      tag_ids: [],
+      subtitle_enabled: true,
+      subtitle_lines: ['客厅采光很好', '餐厅更显宽敞']
+    },
+    images: [
+      { id: 'img-1', role: 'reference' },
+      { id: 'img-2', role: 'reference' }
+    ]
+  })
+  assert.equal(payload.subtitle_enabled, true)
+  assert.deepEqual(payload.subtitle_lines, ['客厅采光很好', '餐厅更显宽敞'])
+})
+
+test('buildVideoCreatePayload sends AI auto audio without audio_id', () => {
+  const payload = buildVideoCreatePayload({
+    modelId: 'model-1',
+    form: {
+      prompt: 'desc',
+      cover_title: 't',
+      cover_subtitle: 's',
+      duration: '5',
+      aspect: '9:16',
+      clarity: '720P',
+      with_audio: true,
+      audio_mode: 'auto',
+      audio_id: 'audio-ignored',
+      tag_ids: [],
+      cover_image_id: ''
+    },
+    images: [{ id: 'img-1', role: 'reference' }]
+  })
+  assert.equal(payload.audio_mode, 'auto')
+  assert.equal(payload.audio_id, null)
 })
 
 test('mergeProductionRecords sorts content and video by time', () => {
@@ -220,4 +349,20 @@ test('video record headline, specs, size and reuse draft follow the production c
   assert.equal(draft.cover_title, '桂语云峯')
   assert.equal(draft.cover_image_id, '')
   assert.deepEqual(draft.images, [])
+  assert.equal(draft.with_audio, false)
+  assert.equal(draft.audio_mode, '')
+})
+
+test('buildVideoReuseDraft keeps AI auto audio mode', () => {
+  const draft = buildVideoReuseDraft({
+    with_audio: true,
+    audio_mode: 'auto',
+    audio_id: '',
+    options: { duration: 5, aspect: '9:16', clarity: '720P' },
+    cover: {},
+    tags: []
+  })
+  assert.equal(draft.with_audio, true)
+  assert.equal(draft.audio_mode, 'auto')
+  assert.equal(draft.audio_id, '')
 })

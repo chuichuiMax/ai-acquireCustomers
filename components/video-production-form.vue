@@ -8,8 +8,8 @@
       <text class="meta">{{ selectedImages.length }}/{{ maxMaterials }} · 图片</text>
       <view class="material-row">
         <view v-for="(item, index) in selectedImages" :key="`${item.id}-${index}`" class="picked">
-          <image class="picked-thumb" :src="item.preview" mode="aspectFill" />
-          <text class="picked-remove" @click="removeImage(item.id)">×</text>
+          <image class="picked-thumb" :src="item.preview" mode="aspectFill" @click="previewSelected(index)" />
+          <text class="picked-remove" @click.stop="removeImage(item.id)">×</text>
           <picker :range="roleLabels" @change="onRoleChange(item, $event)">
             <view class="picked-role">{{ roleBadge(item) }} ▾</view>
           </picker>
@@ -42,31 +42,52 @@
 
     <view class="block">
       <view class="field-head">
-        <text class="block-title"><text class="req">*</text>封面标题</text>
-        <text class="clear" @click="form.cover_title = ''">清空</text>
+        <text class="block-title">生成封面</text>
+        <switch :checked="form.with_cover" color="#BE2D22" @change="onCoverSwitch" />
       </view>
-      <textarea
-        v-model="form.cover_title"
-        class="textarea title-area"
-        maxlength="60"
-        placeholder="示例: 洋湖天序120㎡"
-        placeholder-class="input-placeholder"
-      />
+      <text class="hint">{{ form.with_cover ? '开启后填写标题，并按封面图生成' : '关闭后不生成封面' }}</text>
+      <template v-if="form.with_cover">
+        <view class="field-head">
+          <text class="block-title"><text class="req">*</text>封面标题</text>
+          <text class="clear" @click="form.cover_title = ''">清空</text>
+        </view>
+        <textarea
+          v-model="form.cover_title"
+          class="textarea title-area"
+          maxlength="60"
+          placeholder="示例: 洋湖天序120㎡"
+          placeholder-class="input-placeholder"
+        />
+        <view class="field-head cover-subtitle-head">
+          <text class="block-title"><text class="req">*</text>封面副标题</text>
+          <text class="clear" @click="form.cover_subtitle = ''">清空</text>
+        </view>
+        <input
+          v-model="form.cover_subtitle"
+          class="input subtitle-input"
+          maxlength="120"
+          placeholder="示例: 现代雅致实景案例分享"
+          placeholder-class="subtitle-placeholder"
+          placeholder-style="font-size:14px;line-height:44px;color:#b8b0aa;"
+        />
+      </template>
     </view>
 
     <view class="block">
       <view class="field-head">
-        <text class="block-title"><text class="req">*</text>封面副标题</text>
-        <text class="clear" @click="form.cover_subtitle = ''">清空</text>
+        <text class="block-title">生成字幕</text>
+        <switch :checked="form.subtitle_enabled" color="#BE2D22" @change="onSubtitleSwitch" />
       </view>
-      <input
-        v-model="form.cover_subtitle"
-        class="input subtitle-input"
-        maxlength="120"
-        placeholder="示例: 现代雅致实景案例分享"
-        placeholder-class="subtitle-placeholder"
-        placeholder-style="font-size:14px;line-height:44px;color:#b8b0aa;"
-      />
+      <text class="hint">{{ form.subtitle_enabled ? '每张参考图一句，成片按顺序贴到对应画面' : '关闭后不压字幕' }}</text>
+      <template v-if="form.subtitle_enabled">
+        <text v-if="!selectedImages.length" class="hint">请先选择参考图</text>
+        <template v-else-if="subtitleFilledCount">
+          <text class="hint">已填写 {{ subtitleFilledCount }}/{{ selectedImages.length }} 句</text>
+          <text class="subtitle-preview">{{ subtitlePreviewText }}</text>
+        </template>
+        <text v-else class="hint">请为每张参考图填写一句字幕</text>
+        <view class="subtitle-entry" @click="openSubtitleEditor">{{ subtitleFilledCount ? '修改字幕' : '填写字幕' }}</view>
+      </template>
     </view>
 
     <view class="block prompt-tag-block">
@@ -177,14 +198,36 @@
         <text class="block-title">生成音频</text>
         <switch :checked="form.with_audio" color="#BE2D22" @change="onAudioSwitch" />
       </view>
-      <text class="hint">同步生成环境音中配乐</text>
-      <view v-if="form.with_audio" class="audio-list">
+      <text class="hint">开启后可选择 AI 自动配乐，或从曲库选曲混音</text>
+      <view v-if="form.with_audio" class="audio-mode-row" :class="{ on: form.audio_mode === 'auto' }" @click="selectAudioAuto">
+        <view class="audio-mode-radio" :class="{ on: form.audio_mode === 'auto' }" />
+        <view class="audio-mode-copy">
+          <text class="audio-mode-title">使用 AI 自动生成</text>
+          <text class="audio-mode-desc">生成视频时由模型自动配置音轨，无需选曲</text>
+        </view>
+      </view>
+      <view
+        v-if="form.with_audio"
+        class="audio-mode-row"
+        :class="{ on: form.audio_mode === 'library' }"
+        @click="selectAudioLibrary"
+      >
+        <view class="audio-mode-radio" :class="{ on: form.audio_mode === 'library' }" />
+        <view class="audio-mode-copy">
+          <text class="audio-mode-title">从曲库选曲</text>
+          <text class="audio-mode-desc">从下方曲目中选择一条混音，最多展示 3 条</text>
+        </view>
+      </view>
+      <view v-if="form.with_audio && form.audio_mode === 'library'" class="audio-list">
         <view
-          v-for="item in catalog.audios || []"
+          v-for="item in visibleAudios"
           :key="item.id"
           class="audio-row"
-          :class="{ on: form.audio_id === item.id || previewId === item.id }"
-          @click="form.audio_id = item.id"
+          :class="{
+            on: form.audio_id === item.id,
+            playing: previewId === item.id
+          }"
+          @click="selectLibraryAudio(item)"
         >
           <view
             v-if="item.preview_url"
@@ -196,15 +239,23 @@
           </view>
           <view class="audio-meta">
             <text class="audio-name">{{ item.name }}</text>
-            <view v-if="previewId === item.id" class="audio-progress-track">
-              <view class="audio-progress-fill" :style="{ width: `${previewProgress}%` }" />
+            <view v-if="previewId === item.id" class="audio-wave-wrap">
+              <view class="audio-progress-rail">
+                <view class="audio-wave" :style="{ width: `${Math.max(previewProgress, 4)}%` }">
+                  <view
+                    v-for="bar in audioWaveBars"
+                    :key="bar"
+                    class="audio-wave-bar"
+                    :style="{ animationDelay: `${((bar - 1) % 8) * 0.07}s` }"
+                  />
+                </view>
+                <view class="audio-progress-line" />
+              </view>
+              <text class="audio-playing-hint">{{ previewProgressLabel }}</text>
             </view>
-            <text v-if="previewId === item.id" class="audio-playing-hint">
-              {{ previewProgressLabel }}
-            </text>
           </view>
         </view>
-        <text v-if="!(catalog.audios || []).length" class="hint">还没有音频，请先在视频配置里上传</text>
+        <text v-if="!visibleAudios.length" class="hint">还没有上传曲目时，可先选「AI 自动生成」</text>
       </view>
     </view>
 
@@ -239,6 +290,33 @@
       @close="closeLibrary"
       @confirm="onLibraryConfirm"
     />
+
+    <view v-if="subtitleEditorOpen" class="subtitle-mask" @click="closeSubtitleEditor">
+      <view class="subtitle-sheet" @click.stop>
+        <view class="field-head">
+          <text class="block-title">填写字幕</text>
+          <text class="link" @click="closeSubtitleEditor">完成</text>
+        </view>
+        <text class="hint">每句至少 2 个字，这一段最多 {{ subtitleLimit }} 个字</text>
+        <scroll-view scroll-y class="subtitle-scroll">
+          <view v-for="(image, index) in selectedImages" :key="`${image.id}-${index}`" class="subtitle-edit-row">
+            <image class="subtitle-thumb" :src="image.preview" mode="aspectFill" />
+            <view class="subtitle-edit-main">
+              <text class="subtitle-edit-label">参考图 {{ index + 1 }}</text>
+              <textarea
+                :value="form.subtitle_lines[index]"
+                class="textarea subtitle-line-input"
+                :maxlength="subtitleLimit"
+                placeholder="这一张参考图对应画面的字幕"
+                placeholder-class="input-placeholder"
+                @input="onSubtitleInput(index, $event)"
+              />
+              <text class="subtitle-count">{{ subtitleLineLength(index) }}/{{ subtitleLimit }}</text>
+            </view>
+          </view>
+        </scroll-view>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -255,7 +333,10 @@ import {
   clarityNote,
   defaultVideoModelId,
   quoteVideoPoints,
-  moveSelectedImage
+  moveSelectedImage,
+  subtitleCharCount,
+  subtitleSegmentLimit,
+  subtitleSubmitError
 } from '../utils/mp-video-form.mjs'
 
 const ROLE_OPTIONS = [
@@ -282,10 +363,14 @@ export default {
         aspect: '',
         clarity: '',
         with_audio: false,
+        audio_mode: '',
         audio_id: '',
         cover_title: '',
         cover_subtitle: '',
-        cover_image_id: ''
+        cover_image_id: '',
+        with_cover: true,
+        subtitle_enabled: false,
+        subtitle_lines: []
       },
       selectedImages: [],
       promptOpen: false,
@@ -296,14 +381,29 @@ export default {
       previewProgress: 0,
       previewCurrent: 0,
       previewDuration: 0,
+      previewTick: 0,
+      previewTimer: null,
+      // 固定宽度竖条，进度只增加露出数量，不会把单条拉宽
+      audioWaveBars: Array.from({ length: 64 }, (_, index) => index + 1),
+      maxVisibleAudios: 3,
       insertedPrompts: {},
       libraryOpen: false,
-      catalogReady: false
+      catalogReady: false,
+      subtitleEditorOpen: false
     }
   },
   computed: {
     libraryInitialSelected() {
       return this.selectedImages.filter((item) => item.id && !String(item.id).startsWith('local-'))
+    },
+    visibleAudios() {
+      const list = this.catalog.audios || []
+      const capped = list.slice(0, this.maxVisibleAudios)
+      const selectedId = this.form.audio_id
+      if (!selectedId || capped.some((item) => item.id === selectedId)) return capped
+      const selected = list.find((item) => item.id === selectedId)
+      if (!selected) return capped
+      return [...capped.slice(0, Math.max(0, this.maxVisibleAudios - 1)), selected]
     },
     previewProgressLabel() {
       const format = (seconds) => {
@@ -312,7 +412,7 @@ export default {
         const second = String(total % 60).padStart(2, '0')
         return `${minute}:${second}`
       }
-      if (!this.previewDuration) return '正在播放'
+      if (!this.previewDuration) return `${format(this.previewCurrent)} / --:--`
       return `${format(this.previewCurrent)} / ${format(this.previewDuration)}`
     },
     roleLabels() {
@@ -333,6 +433,21 @@ export default {
     canSubmit() {
       return canSubmitVideo({ form: this.form, images: this.selectedImages })
     },
+    subtitleLimit() {
+      return subtitleSegmentLimit(this.form.duration, this.selectedImages.length)
+    },
+    subtitleFilledCount() {
+      return (this.form.subtitle_lines || []).filter((line) => String(line || '').trim()).length
+    },
+    subtitlePreviewText() {
+      return this.selectedImages
+        .map((item, index) => {
+          const line = String((this.form.subtitle_lines || [])[index] || '').trim()
+          return line ? `${index + 1}. ${line}` : ''
+        })
+        .filter(Boolean)
+        .join(' · ')
+    },
     quotedPoints() {
       const points = quoteVideoPoints({
         catalog: this.catalog,
@@ -352,7 +467,13 @@ export default {
       this.refreshQuote()
     },
     'form.with_audio'(enabled) {
-      if (!enabled) this.form.audio_id = ''
+      if (!enabled) {
+        this.form.audio_id = ''
+        this.form.audio_mode = ''
+      } else if (!this.form.audio_mode) {
+        this.form.audio_mode = 'auto'
+        this.form.audio_id = ''
+      }
       this.refreshQuote()
     },
     reuseDraft(draft) {
@@ -369,6 +490,40 @@ export default {
     aspectHint: aspectNote,
     clarityHint: clarityNote,
     aspectBox: aspectStyle,
+    onCoverSwitch(event) {
+      this.form.with_cover = Boolean(event.detail && event.detail.value)
+      this.refreshQuote()
+    },
+    onSubtitleSwitch(event) {
+      this.form.subtitle_enabled = Boolean(event.detail && event.detail.value)
+      if (!this.form.subtitle_enabled) this.subtitleEditorOpen = false
+      this.syncSubtitleLines()
+    },
+    syncSubtitleLines() {
+      const count = this.selectedImages.length
+      const next = (this.form.subtitle_lines || []).slice(0, count)
+      while (next.length < count) next.push('')
+      this.form.subtitle_lines = next
+    },
+    subtitleLineLength(index) {
+      return subtitleCharCount(this.form.subtitle_lines[index])
+    },
+    onSubtitleInput(index, event) {
+      const next = [...(this.form.subtitle_lines || [])]
+      next[index] = (event.detail && event.detail.value) || ''
+      this.form.subtitle_lines = next
+    },
+    openSubtitleEditor() {
+      if (!this.selectedImages.length) {
+        uni.showToast({ title: '请先选择参考图', icon: 'none' })
+        return
+      }
+      this.syncSubtitleLines()
+      this.subtitleEditorOpen = true
+    },
+    closeSubtitleEditor() {
+      this.subtitleEditorOpen = false
+    },
     async bootstrap() {
       try {
         const [catalog, points] = await Promise.all([mpVideoApi.catalog(), mpVideoApi.points()])
@@ -419,10 +574,16 @@ export default {
         aspect: this.optionValue(this.options.aspect, draft.aspect),
         clarity: this.optionValue(this.options.clarity, draft.clarity),
         with_audio: Boolean(draft.with_audio),
-        audio_id: draft.audio_id || '',
+        audio_mode: draft.with_audio
+          ? draft.audio_mode === 'library' || draft.audio_id
+            ? 'library'
+            : 'auto'
+          : '',
+        audio_id: draft.with_audio && (draft.audio_mode === 'library' || draft.audio_id) ? draft.audio_id || '' : '',
         cover_title: draft.cover_title || '',
         cover_subtitle: draft.cover_subtitle || '',
-        cover_image_id: draft.cover_image_id || (images[0] && images[0].id) || ''
+        cover_image_id: draft.cover_image_id || (images[0] && images[0].id) || '',
+        with_cover: Boolean(String(draft.cover_title || '').trim() && String(draft.cover_subtitle || '').trim())
       }
       const inserted = {}
       for (const tag of draft.tags || []) {
@@ -460,6 +621,7 @@ export default {
       if (!this.canMoveImage(item, direction)) return
       const index = this.selectedImages.findIndex((row) => row.id === item.id)
       this.selectedImages = moveSelectedImage(this.selectedImages, index, direction)
+      this.form.subtitle_lines = moveSelectedImage(this.form.subtitle_lines, index, direction)
     },
     onRoleChange(item, event) {
       const option = ROLE_OPTIONS[event.detail.value]
@@ -473,9 +635,23 @@ export default {
     clearMaterials() {
       this.selectedImages = []
       this.form.cover_image_id = ''
+      this.form.subtitle_lines = []
+      this.subtitleEditorOpen = false
+    },
+    previewSelected(index) {
+      const urls = this.selectedImages.map((item) => item.preview).filter(Boolean)
+      if (!urls.length) return
+      const current = urls[Math.max(0, Math.min(index, urls.length - 1))]
+      uni.previewImage({ urls, current })
     },
     removeImage(id) {
+      const index = this.selectedImages.findIndex((item) => item.id === id)
       this.selectedImages = this.selectedImages.filter((item) => item.id !== id)
+      if (index >= 0) {
+        const next = [...(this.form.subtitle_lines || [])]
+        next.splice(index, 1)
+        this.form.subtitle_lines = next
+      }
       if (this.form.cover_image_id === id) this.form.cover_image_id = ''
     },
     clearPrompt() {
@@ -497,6 +673,11 @@ export default {
       if (!group || !tag) return
       const sameGroup = (group.tags || []).map((item) => item.id)
       const removing = this.form.tag_ids.includes(tag.id)
+      const groups = this.visualGroups
+      const index = groups.findIndex((item) => item.code === group.code)
+      const laterSelected = groups.slice(index + 1).some((item) =>
+        (item.tags || []).some((entry) => this.form.tag_ids.includes(entry.id))
+      )
       this.form.tag_ids = this.form.tag_ids.filter((id) => !sameGroup.includes(id))
       let prompt = this.form.prompt
       sameGroup.forEach((id) => {
@@ -514,14 +695,66 @@ export default {
         }
       }
       this.form.prompt = prompt.trim()
+      const next = groups[index + 1]
+      // 首次点选当前组：自动切到下一组；后面组已选过则不打断用户
+      if (!removing && next && !laterSelected) this.visualTab = next.code
     },
     onAudioSwitch(event) {
       this.form.with_audio = Boolean(event.detail.value)
-      if (!this.form.with_audio) this.stopPreview()
+      if (!this.form.with_audio) {
+        this.stopPreview()
+        this.form.audio_mode = ''
+        this.form.audio_id = ''
+        return
+      }
+      if (!this.form.audio_mode) {
+        this.form.audio_mode = 'auto'
+        this.form.audio_id = ''
+      }
+    },
+    selectAudioAuto() {
+      this.form.audio_mode = 'auto'
+      this.form.audio_id = ''
+      this.stopPreview()
+    },
+    selectAudioLibrary() {
+      this.form.audio_mode = 'library'
+      const first = this.visibleAudios[0]
+      if (!this.form.audio_id || !this.visibleAudios.some((item) => item.id === this.form.audio_id)) {
+        this.form.audio_id = first ? first.id : ''
+      }
+      if (!this.visibleAudios.some((item) => item.id === this.previewId)) this.stopPreview()
+    },
+    selectLibraryAudio(item) {
+      if (!item || !item.id) return
+      this.form.audio_mode = 'library'
+      this.form.audio_id = item.id
+    },
+    clearPreviewTimer() {
+      if (this.previewTimer) {
+        clearInterval(this.previewTimer)
+        this.previewTimer = null
+      }
+    },
+    syncPreviewProgress(ctx) {
+      if (!ctx || this.previewCtx !== ctx) return
+      const current = Math.max(0, Number(ctx.currentTime) || 0)
+      this.previewCurrent = current
+      const duration = Number(ctx.duration)
+      if (Number.isFinite(duration) && duration > 0) {
+        this.previewDuration = duration
+        this.previewProgress = Math.min(100, Math.max(6, (current / duration) * 100))
+      }
     },
     stopPreview() {
+      this.clearPreviewTimer()
       if (this.previewCtx) {
         try {
+          this.previewCtx.onCanplay(() => {})
+          this.previewCtx.onTimeUpdate(() => {})
+          this.previewCtx.onEnded(() => {})
+          this.previewCtx.onStop(() => {})
+          this.previewCtx.onError(() => {})
           this.previewCtx.stop()
           this.previewCtx.destroy()
         } catch (error) {
@@ -533,6 +766,7 @@ export default {
       this.previewProgress = 0
       this.previewCurrent = 0
       this.previewDuration = 0
+      this.previewTick = 0
     },
     previewAudio(item) {
       if (!item.preview_url) return
@@ -541,32 +775,36 @@ export default {
         return
       }
       this.stopPreview()
-      this.form.audio_id = item.id
+      this.selectLibraryAudio(item)
       const ctx = uni.createInnerAudioContext()
       ctx.src = item.preview_url
-      ctx.autoplay = true
+      ctx.obeyMuteSwitch = false
       ctx.onCanplay(() => {
-        const duration = Number(ctx.duration) || 0
-        if (duration > 0) this.previewDuration = duration
+        this.syncPreviewProgress(ctx)
       })
       ctx.onTimeUpdate(() => {
-        const current = Number(ctx.currentTime) || 0
-        const duration = Number(ctx.duration) || this.previewDuration || 0
-        this.previewCurrent = current
-        this.previewDuration = duration
-        this.previewProgress = duration > 0 ? Math.min(100, (current / duration) * 100) : 0
+        if (this.previewCtx !== ctx) return
+        const now = Date.now()
+        if (now - this.previewTick < 80) return
+        this.previewTick = now
+        this.syncPreviewProgress(ctx)
       })
-      ctx.onEnded(() => this.stopPreview())
-      ctx.onStop(() => {
-        this.previewProgress = 0
-        this.previewCurrent = 0
+      ctx.onEnded(() => {
+        if (this.previewCtx !== ctx) return
+        this.previewProgress = 100
+        if (this.previewDuration) this.previewCurrent = this.previewDuration
+        this.stopPreview()
       })
       ctx.onError(() => {
+        if (this.previewCtx !== ctx) return
         uni.showToast({ title: '试听失败', icon: 'none' })
         this.stopPreview()
       })
       this.previewCtx = ctx
       this.previewId = item.id
+      this.previewProgress = 6
+      this.clearPreviewTimer()
+      this.previewTimer = setInterval(() => this.syncPreviewProgress(ctx), 200)
       try {
         ctx.play()
       } catch (error) {
@@ -591,6 +829,7 @@ export default {
               ...this.selectedImages,
               { id: localId, name: '上传中', preview: filePath, role: 'reference' }
             ]
+            this.syncSubtitleLines()
             try {
               const uploaded = await mpContentApi.uploadCover(filePath, 'uncategorized')
               const id = uploaded.library_item_id || ''
@@ -608,6 +847,7 @@ export default {
               if (!this.form.cover_image_id) this.form.cover_image_id = id
             } catch (error) {
               this.selectedImages = this.selectedImages.filter((item) => item.id !== localId)
+              this.syncSubtitleLines()
               uni.showToast({ title: error.message || errorMessage(error), icon: 'none' })
               break
             }
@@ -626,7 +866,14 @@ export default {
       const locals = this.selectedImages.filter((item) => String(item.id || '').startsWith('local-'))
       const room = Math.max(0, this.maxMaterials - locals.length)
       const drafted = (draft || []).slice(0, room)
+      const previous = this.selectedImages
+      const previousLines = this.form.subtitle_lines || []
       this.selectedImages = [...locals, ...drafted].slice(0, this.maxMaterials)
+      const lineById = {}
+      previous.forEach((item, index) => {
+        if (item && item.id) lineById[item.id] = previousLines[index] || ''
+      })
+      this.form.subtitle_lines = this.selectedImages.map((item) => lineById[item.id] || '')
       if (!this.selectedImages.some((item) => item.id === this.form.cover_image_id)) {
         this.form.cover_image_id =
           this.selectedImages.find((item) => !String(item.id).startsWith('local-'))?.id || ''
@@ -636,6 +883,16 @@ export default {
     },
     async submit() {
       if (!this.canSubmit || this.submitting) return
+      const subtitleError = subtitleSubmitError({
+        enabled: this.form.subtitle_enabled,
+        lines: this.form.subtitle_lines,
+        images: this.selectedImages,
+        duration: this.form.duration
+      })
+      if (subtitleError) {
+        uni.showToast({ title: subtitleError, icon: 'none' })
+        return
+      }
       const modelId = defaultVideoModelId(this.catalog)
       if (!modelId) {
         uni.showToast({ title: '暂无可用视频模型', icon: 'none' })
@@ -850,6 +1107,9 @@ export default {
   min-height: 64px;
   height: 64px;
 }
+.cover-subtitle-head {
+  margin-top: 16px;
+}
 .subtitle-input {
   height: 44px;
   line-height: 44px;
@@ -981,6 +1241,49 @@ export default {
   font-size: 11px;
   line-height: 15px;
 }
+.audio-mode-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f7f4f2;
+}
+.audio-mode-row.on {
+  background: rgba(190, 45, 34, 0.12);
+}
+.audio-mode-radio {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  border: 1.5px solid #c4bbb4;
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.audio-mode-radio.on {
+  border-color: #be2d22;
+  background: radial-gradient(circle at center, #be2d22 0 45%, transparent 48%);
+}
+.audio-mode-copy {
+  flex: 1;
+  min-width: 0;
+}
+.audio-mode-title {
+  display: block;
+  color: #2b2422;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.audio-mode-desc {
+  display: block;
+  margin-top: 2px;
+  color: #8a817c;
+  font-size: 12px;
+  line-height: 18px;
+}
 .audio-list {
   display: flex;
   flex-direction: column;
@@ -995,7 +1298,8 @@ export default {
   border-radius: 10px;
   background: #f7f4f2;
 }
-.audio-row.on {
+.audio-row.on,
+.audio-row.playing {
   background: rgba(190, 45, 34, 0.12);
 }
 .audio-play-btn {
@@ -1028,21 +1332,72 @@ export default {
   font-size: 11px;
   line-height: 16px;
 }
-.audio-progress-track {
+.audio-wave-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+.audio-progress-rail {
+  display: flex;
+  align-items: center;
   width: 100%;
-  height: 3px;
-  border-radius: 2px;
-  background: rgba(43, 36, 34, 0.12);
+  height: 22px;
+  gap: 0;
+}
+.audio-wave {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 22px;
+  gap: 2px;
   overflow: hidden;
 }
-.audio-progress-fill {
-  height: 100%;
+.audio-progress-line {
+  flex: 1;
+  min-width: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(43, 36, 34, 0.16);
+}
+.audio-wave-bar {
+  width: 3px;
+  flex-shrink: 0;
+  height: 20px;
   border-radius: 2px;
   background: #be2d22;
+  transform: scaleY(0.28);
+  transform-origin: center center;
+  animation: audio-wave-pulse 0.9s ease-in-out infinite;
+}
+.audio-wave-bar:nth-child(3n) {
+  animation-duration: 0.75s;
+}
+.audio-wave-bar:nth-child(3n + 1) {
+  animation-duration: 1.05s;
+}
+.audio-wave-bar:nth-child(4n) {
+  opacity: 0.7;
+}
+@keyframes audio-wave-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+    opacity: 0.45;
+  }
+  35% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleY(0.5);
+    opacity: 0.75;
+  }
 }
 .audio-playing-hint {
   color: #be2d22;
   font-size: 11px;
+  line-height: 14px;
 }
 .submit-spacer {
   height: 118px;
@@ -1099,5 +1454,79 @@ export default {
 }
 .submit[disabled] {
   opacity: 0.55;
+}
+.subtitle-preview {
+  display: block;
+  overflow: hidden;
+  color: #2b2422;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.subtitle-entry {
+  margin-top: 8px;
+  height: 36px;
+  line-height: 36px;
+  text-align: center;
+  border-radius: 18px;
+  background: #f7f4f2;
+  color: #be2d22;
+  font-size: 14px;
+}
+.subtitle-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: flex-end;
+}
+.subtitle-sheet {
+  width: 100%;
+  max-height: 78vh;
+  padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+  border-radius: 16px 16px 0 0;
+  background: #fff;
+  box-sizing: border-box;
+}
+.subtitle-scroll {
+  max-height: 58vh;
+}
+.subtitle-edit-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 12px;
+}
+.subtitle-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  background: #f7f4f2;
+  flex: none;
+}
+.subtitle-edit-main {
+  flex: 1;
+  min-width: 0;
+}
+.subtitle-edit-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #2b2422;
+  font-size: 13px;
+}
+.subtitle-line-input {
+  min-height: 64px;
+  height: 64px;
+}
+.subtitle-count {
+  display: block;
+  margin-top: 4px;
+  color: #8a817c;
+  font-size: 12px;
+  text-align: right;
 }
 </style>

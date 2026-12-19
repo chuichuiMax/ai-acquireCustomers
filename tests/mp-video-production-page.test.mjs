@@ -13,6 +13,8 @@ test('generate page tabs are 装修家居 and 视频生产, with review notes ap
   assert.doesNotMatch(source, /entries:\s*\[[^\]]*value: '好评笔记'/s)
   assert.match(source, /types\.push\(REVIEW_NOTES_TYPE\)/)
   assert.match(source, /video-production-form/)
+  assert.match(source, /talking-video-form/)
+  assert.match(source, /videoMode === 'talking'/)
   assert.match(source, /typeCode === REVIEW_NOTES_TYPE_CODE/)
 })
 
@@ -47,11 +49,30 @@ test('mpVideoApi covers catalog jobs detail cancel regenerate', () => {
   assert.match(source, /export const mpVideoApi/)
   assert.match(source, /\/api\/mp\/video\/catalog/)
   assert.match(source, /\/api\/mp\/video\/jobs/)
+  assert.match(source, /createTalkingJob/)
+  assert.match(source, /\/api\/mp\/video\/talking\/jobs/)
   assert.match(source, /\/cancel/)
   assert.match(source, /\/regenerate/)
 })
 
-test('video form hides model and caps materials at 5 with smaller audio names', () => {
+test('video form keeps handwritten subtitles in a short summary and editor', () => {
+  const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  assert.match(source, /生成字幕/)
+  assert.match(source, /填写字幕/)
+  assert.match(source, /修改字幕/)
+  assert.match(source, /subtitleEditorOpen/)
+  assert.match(source, /subtitle-preview/)
+  assert.match(source, /subtitlePreviewText/)
+  assert.match(source, /join\(' · '\)/)
+  assert.match(source, /每句至少 2 个字/)
+  assert.doesNotMatch(source, /从图片识别字幕/)
+  assert.match(detail, /section-title">字幕/)
+  assert.match(detail, /subtitle-line/)
+  assert.match(detail, /subtitlePreviewText/)
+})
+
+test('video form hides model and caps materials at 8 with smaller audio names', () => {
   const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
   assert.doesNotMatch(source, />模型</)
   assert.match(source, /MP_VIDEO_MAX_MATERIALS/)
@@ -65,6 +86,16 @@ test('video form hides model and caps materials at 5 with smaller audio names', 
   assert.doesNotMatch(source, /尾帧/)
   assert.match(source, /audio-name/)
   assert.match(source, /font-size: 11px/)
+  assert.match(source, /maxVisibleAudios: 3/)
+  assert.match(source, /form\.audio_mode === 'library'/)
+  assert.match(source, /selectAudioLibrary/)
+})
+
+test('video form auto advances visual tag tab after first pick in a group', () => {
+  const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  assert.match(source, /laterSelected/)
+  assert.match(source, /!removing && next && !laterSelected/)
+  assert.match(source, /this\.visualTab = next\.code/)
 })
 
 test('video form pins quote and submit above tab bar with red bold points', () => {
@@ -90,6 +121,21 @@ test('video detail shows cover queue status even before cover image exists', () 
   assert.doesNotMatch(detail, /v-if="coverUrl" class="card"/)
   assert.match(formUtil, /封面排队中/)
   assert.match(formUtil, /stabilizeVideoJob/)
+})
+
+test('talking cover title textarea stays two lines tall', () => {
+  const source = fs.readFileSync(path.join(root, 'components/talking-video-form.vue'), 'utf8')
+  assert.match(source, /class="textarea title-area"/)
+  assert.match(source, /\.textarea\.title-area \{[\s\S]*height: 64px;/)
+})
+
+test('cover subtitle labels keep space above in both video forms', () => {
+  const production = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
+  const talking = fs.readFileSync(path.join(root, 'components/talking-video-form.vue'), 'utf8')
+  assert.match(production, /class="field-head cover-subtitle-head"/)
+  assert.match(production, /\.cover-subtitle-head \{[\s\S]*margin-top: 16px;/)
+  assert.match(talking, /class="field-head cover-subtitle-head"/)
+  assert.match(talking, /\.cover-subtitle-head \{[\s\S]*margin-top: 16px;/)
 })
 
 test('video production reuses shared gallery-material-picker', () => {

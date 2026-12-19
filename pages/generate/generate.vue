@@ -17,11 +17,30 @@
       </view>
     </view>
 
-    <video-production-form
-      v-if="isVideoTab"
-      :reuse-draft="videoReuseDraft"
-      @reuse-applied="videoReuseDraft = null"
-    />
+    <view v-if="isVideoTab" class="video-mode-wrap">
+      <view class="video-mode-bar">
+        <view
+          class="video-mode"
+          :class="{ active: videoMode === 'production' }"
+          @click="videoMode = 'production'"
+        >
+          <text class="video-mode-text">自由创作</text>
+        </view>
+        <view
+          class="video-mode"
+          :class="{ active: videoMode === 'talking' }"
+          @click="videoMode = 'talking'"
+        >
+          <text class="video-mode-text">口播视频</text>
+        </view>
+      </view>
+      <video-production-form
+        v-if="videoMode === 'production'"
+        :reuse-draft="videoReuseDraft"
+        @reuse-applied="videoReuseDraft = null"
+      />
+      <talking-video-form v-else />
+    </view>
 
     <view v-else-if="!typeStepDone" class="block type-step">
       <text class="type-label"><text class="req">*</text>内容类型</text>
@@ -359,6 +378,7 @@
 <script>
 import TabBar from '../../components/tab-bar.vue'
 import VideoProductionForm from '../../components/video-production-form.vue'
+import TalkingVideoForm from '../../components/talking-video-form.vue'
 import CaseGalleryPickerWorkspace from '../../components/case-gallery-picker-workspace.vue'
 import {
   filterCaseGalleryChildren,
@@ -519,11 +539,12 @@ const CONTENT_TYPE_DESC = {
 }
 
 export default {
-  components: { CaseGalleryPickerWorkspace, TabBar, VideoProductionForm },
+  components: { CaseGalleryPickerWorkspace, TabBar, VideoProductionForm, TalkingVideoForm },
   mixins: [internalPageMixin],
   data() {
     return {
       activeEntry: '装修家居',
+      videoMode: 'production',
       videoReuseDraft: null,
       serviceEntry: '装修家居',
       typeStepDone: false,
@@ -799,6 +820,7 @@ export default {
     if (reuseDraft) {
       this.videoReuseDraft = reuseDraft
       this.activeEntry = '视频生产'
+      this.videoMode = 'production'
     }
     // 从系统相册选图返回会触发 onShow；此时不应重拉 schema，否则会把步骤打回内容类型选择。
     if (this.resumeAfterPicker) {
@@ -2026,6 +2048,47 @@ export default {
 .entry.active {
   background: #BE2D22;
   color: #fff;
+}
+.video-mode-wrap {
+  min-height: 0;
+}
+.video-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 12px;
+  padding: 0 2px;
+}
+.video-mode {
+  position: relative;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a39a94;
+}
+.video-mode-text {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+.video-mode.active {
+  color: #6f6661;
+}
+.video-mode.active .video-mode-text {
+  color: #6f6661;
+  font-weight: 600;
+}
+.video-mode.active::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 16px;
+  height: 2px;
+  border-radius: 1px;
+  background: #be2d22;
+  transform: translateX(-50%);
 }
 .type-step {
   padding-bottom: 18px;
