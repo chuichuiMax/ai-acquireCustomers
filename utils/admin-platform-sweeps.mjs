@@ -39,6 +39,28 @@ export function situationForDecor(decorStatus) {
   return SWEEP_DEFAULT_SITUATION[decorStatus] || ''
 }
 
+const SWEEP_SEARCH_KEYS = [
+  'customerName',
+  'doorNo',
+  'layout',
+  'estate',
+  'filler',
+  'situation',
+  'decorStatus',
+  'competitor',
+  'area',
+  'filledAt'
+]
+
+export function filterSweepRows(rows, { keyword } = {}) {
+  const list = Array.isArray(rows) ? [...rows] : []
+  const q = String(keyword || '').trim().toLowerCase()
+  if (!q) return list
+  return list.filter((row) =>
+    SWEEP_SEARCH_KEYS.some((key) => String(row[key] ?? '').toLowerCase().includes(q))
+  )
+}
+
 export function saveSweepsForBuilding(building, rows) {
   const name = String(building.name || '').trim()
   const all = loadBuildingSweeps()
@@ -63,6 +85,26 @@ export function appendBuildingSweep(building, entry) {
     filledAt: entry.filledAt || formatSweepFilledAt()
   }
   const next = [row, ...current]
+  const saved = saveSweepsForBuilding(building, next)
+  return { row, saved }
+}
+
+export function updateBuildingSweep(building, sweepId, patch) {
+  const current = sweepsForBuilding(building)
+  const key = String(sweepId)
+  const idx = current.findIndex((row) => String(row.id) === key)
+  if (idx < 0) return { row: null, saved: false }
+  const prev = current[idx]
+  const row = {
+    ...prev,
+    ...patch,
+    id: prev.id,
+    buildingId: building.id,
+    estate: building.name,
+    filler: prev.filler
+  }
+  const next = [...current]
+  next[idx] = row
   const saved = saveSweepsForBuilding(building, next)
   return { row, saved }
 }

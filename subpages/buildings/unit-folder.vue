@@ -23,9 +23,16 @@
 
       <view v-if="isLinkTab" class="link-panel">
         <view v-for="row in links" :key="row.id" class="link-card">
-          <text class="link-type">{{ row.materialType || '链接' }}</text>
+          <view class="link-card-head">
+            <text class="link-type">{{ row.materialType || '链接' }}</text>
+            <text v-if="row.designStyle" class="link-style">{{ row.designStyle }}</text>
+          </view>
+          <text v-if="row.remark" class="link-remark">{{ row.remark }}</text>
           <text class="link-url" @click.stop="copyLink(row.url)">{{ row.url }}</text>
-          <text class="link-meta">{{ row.uploader || '—' }} · {{ row.uploadedAt || '—' }}</text>
+          <view class="link-card-foot">
+            <text class="link-meta">{{ row.uploader || '—' }} · {{ row.uploadedAt || '—' }}</text>
+            <text class="link-edit" @click.stop="openLinkEdit(row)">编辑</text>
+          </view>
         </view>
         <view v-if="!links.length" class="empty">
           <text>当前还没有链接</text>
@@ -43,30 +50,52 @@
           </view>
         </view>
         <view class="select-meta">
-          <text>共 {{ visibleImages.length }} 张 · 含文件名称与上传时间</text>
+          <text>共 {{ visibleImages.length }} 项 · 含文件名称与上传时间</text>
           <text class="selected-count">已选 {{ selectedIds.length }} 张</text>
         </view>
       </view>
 
       <view v-if="!isLinkTab && visibleImages.length" class="photo-grid">
         <view v-for="item in visibleImages" :key="item.id" class="photo-card">
-          <view class="photo-frame" @click="toggleSelect(item.id)">
-            <video
+          <view class="photo-frame" @click="onPhotoFrameClick(item)">
+            <view
               v-if="isVideoItem(item)"
-              class="photo-img photo-video"
-              :src="imageSrc(item)"
-              muted
-              :show-center-play-btn="true"
-              :controls="false"
-              object-fit="cover"
-              @click.stop="preview(item)"
-            />
+              class="photo-video-shell"
+              @click.stop="openMediaItem(item)"
+            >
+              <video
+                class="photo-img"
+                :src="imageSrc(item)"
+                muted
+                :controls="false"
+                :show-center-play-btn="false"
+                :show-play-btn="false"
+                :enable-progress-gesture="false"
+                object-fit="cover"
+              />
+              <view class="photo-play-mask">
+                <text class="photo-play-icon">▶</text>
+              </view>
+              <text class="media-kind-tag">视频</text>
+            </view>
+            <view
+              v-else-if="isDocumentItem(item)"
+              class="photo-doc-shell"
+              @click.stop="openMediaItem(item)"
+            >
+              <image
+                class="photo-doc-icon"
+                :src="documentIconSrc(item)"
+                mode="aspectFit"
+              />
+              <text class="photo-doc-label">{{ documentLabel(item) }}</text>
+            </view>
             <image
               v-else
               class="photo-img"
               :src="imageSrc(item)"
               mode="aspectFill"
-              @click.stop="preview(item)"
+              @click.stop="openMediaItem(item)"
             />
             <view class="photo-check" :class="{ on: isSelected(item.id) }" @click.stop="toggleSelect(item.id)">
               <text v-if="isSelected(item.id)" class="check-mark">✓</text>
@@ -78,12 +107,18 @@
         </view>
       </view>
       <view v-else-if="!isLinkTab" class="empty">
-        <text>当前分类还没有图片</text>
+        <text>当前分类还没有素材</text>
       </view>
 
       <view v-if="!isLinkTab" class="upload-tip">
         <text class="tip-icon">ⓘ</text>
-        <text class="tip-text">点击底部「上传」：毛坯图 / 效果图需选择空间，平面图不显示空间选项。</text>
+        <text class="tip-text">
+          {{
+            activeTab === '平面图'
+              ? '平面图支持上传 CAD（dwg/dxf）及图片；无需选空间。'
+              : '毛坯图 / 效果图需选择空间；平面图支持 CAD 与图片。'
+          }}
+        </text>
       </view>
       <view class="scroll-pad" :style="{ height: scrollPadHeight + 'px' }" />
     </scroll-view>
@@ -101,7 +136,7 @@
 
     <view v-if="linkUploadOpen" class="modal-mask" @click="closeLinkUpload">
       <view class="modal-sheet" @click.stop>
-        <text class="modal-title">上传链接</text>
+        <text class="modal-title">{{ linkEditingId ? '编辑链接' : '上传链接' }}</text>
         <view class="form-row">
           <text class="form-label required">素材类型</text>
           <scroll-view class="space-scroll" scroll-x>
@@ -113,6 +148,23 @@
               @click="linkMaterialType = sp"
             >{{ sp }}</text>
           </scroll-view>
+        </view>
+        <view class="form-row">
+          <text class="form-label">备注</text>
+          <textarea
+            class="link-input link-remark-input"
+            :value="linkRemark"
+            placeholder="选填"
+            :maxlength="200"
+            :show-confirm-bar="false"
+            @input="onLinkRemarkInput"
+          />
+        </view>
+        <view class="form-row">
+          <text class="form-label">风格</text>
+          <picker mode="selector" :range="designStyleOptions" @change="onLinkDesignStylePick">
+            <view class="style-picker">{{ linkDesignStyle || '请选择设计风格（与案例图库一致）' }}</view>
+          </picker>
         </view>
         <view class="form-row">
           <text class="form-label required">上传链接</text>
@@ -136,7 +188,9 @@
 
     <view v-if="uploadOpen" class="modal-mask" @click="closeUpload">
       <view class="modal-sheet" @click.stop>
-        <text class="modal-title">上传图片/视频</text>
+        <text class="modal-title">
+          {{ activeTab === '平面图' ? '上传平面图（图/CAD）' : '上传图片 / 视频 / 文档' }}
+        </text>
         <view class="form-row">
           <text class="form-label">楼盘详细地址</text>
           <text class="form-static">{{ addressLine }}</text>
@@ -166,6 +220,9 @@
               muted
               object-fit="cover"
             />
+            <view v-else-if="isDocSlotKind(slot.kind)" class="slot-img slot-doc">
+              <image class="slot-doc-icon" :src="documentIconForKind(slot.kind)" mode="aspectFit" />
+            </view>
             <image v-else class="slot-img" :src="slot.preview" mode="aspectFill" />
           </view>
           <view
@@ -184,6 +241,23 @@
         </view>
       </view>
     </view>
+
+    <view v-if="videoPlayerOpen" class="video-player-mask" @click="closeVideoPlayer">
+      <video
+        v-if="videoPlayerSrc"
+        class="video-player"
+        :src="videoPlayerSrc"
+        controls
+        autoplay
+        object-fit="contain"
+        show-center-play-btn
+        enable-progress-gesture
+        show-fullscreen-btn
+        :show-play-btn="true"
+        @click.stop
+      />
+      <text class="video-player-close" @click.stop="closeVideoPlayer">关闭</text>
+    </view>
   </view>
 </template>
 
@@ -198,6 +272,7 @@ import {
 } from '../../utils/estate-buildings.mjs'
 import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import { exportAdminPlatformBundle, syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
+import { markCaseSystemReturn, openCaseSystemPage } from '../../utils/share-entry.mjs'
 import {
   UNIT_GALLERY_FOLDER_TABS,
   UNIT_GALLERY_MATERIAL_TABS,
@@ -208,21 +283,32 @@ import {
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   todayUnitGalleryDate,
+  unitGalleryLinkTimestamp,
   unitGalleryImageName,
   unitGalleryImageDisplayUrl,
   unitGalleryImagesForFolder,
   unitGalleryLinksForFolder,
+  loadUnitGalleryLinks,
+  saveUnitGalleryLinks,
   mergeUnitGalleryImagesFromServer,
   mergeUnitGalleryLinksFromServer,
   normalizeUnitGalleryLinkUrl,
   pickUnitGalleryUploadUrl,
   normalizeUnitGalleryStoredUrl,
   unitGalleryMediaTypeFromUpload,
+  unitGalleryOpenDocumentFileType,
   isUnitGalleryVideoItem,
+  isUnitGalleryDocumentItem,
+  normalizeUnitGalleryMediaType,
+  unitGalleryDocumentIconSrc,
+  unitGalleryDocumentLabel,
   unitImageFileLabel,
-  unitImageSpaceTag
+  unitImageSpaceTag,
+  isUnitGalleryCadItem,
+  officeKindFromFileName
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import { buildEncyclopediaH5Link, extractShareId } from '../../utils/encyclopedia-share.mjs'
+import { DECORATION_GALLERY_STYLES } from '../../utils/decoration-gallery-styles.mjs'
 
 const FOOTER_ACTION_HEIGHT = 58
 const MAX_UPLOAD_FILES = 9
@@ -248,12 +334,18 @@ export default {
       maxUploadFiles: MAX_UPLOAD_FILES,
       spaceOptions: UNIT_GALLERY_SPACES,
       linkUploadOpen: false,
+      linkEditingId: '',
       linkUrl: '',
       linkMaterialType: '毛坯图',
+      linkDesignStyle: '',
+      linkRemark: '',
+      designStyleOptions: DECORATION_GALLERY_STYLES,
       linkSaving: false,
       uploader: '当前用户',
       safeBottom: 0,
-      scrollPadHeight: FOOTER_ACTION_HEIGHT + 24
+      scrollPadHeight: FOOTER_ACTION_HEIGHT + 24,
+      videoPlayerOpen: false,
+      videoPlayerSrc: ''
     }
   },
   created() {
@@ -302,6 +394,7 @@ export default {
     }
   },
   async onShow() {
+    markCaseSystemReturn(this)
     await syncAdminPlatformBundle(
       () => mpAdminPlatformApi.getBundle(),
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
@@ -382,6 +475,21 @@ export default {
     isVideoItem(item) {
       return isUnitGalleryVideoItem(item)
     },
+    isDocumentItem(item) {
+      return isUnitGalleryDocumentItem(item)
+    },
+    documentIconSrc(item) {
+      return unitGalleryDocumentIconSrc(normalizeUnitGalleryMediaType(item))
+    },
+    documentLabel(item) {
+      return unitGalleryDocumentLabel(normalizeUnitGalleryMediaType(item))
+    },
+    isDocSlotKind(kind) {
+      return kind === 'pdf' || kind === 'word' || kind === 'excel' || kind === 'ppt' || kind === 'cad'
+    },
+    documentIconForKind(kind) {
+      return unitGalleryDocumentIconSrc(kind)
+    },
     isSelected(id) {
       return this.selectedIds.includes(id)
     },
@@ -398,26 +506,118 @@ export default {
     clearSelection() {
       this.selectedIds = []
     },
-    preview(item) {
+    onPhotoFrameClick(item) {
+      if (isUnitGalleryVideoItem(item) || isUnitGalleryDocumentItem(item)) {
+        this.openMediaItem(item)
+        return
+      }
+      this.toggleSelect(item.id)
+    },
+    openVideoPlayer(item) {
       const src = this.imageSrc(item)
-      if (!src) return
+      if (!src) {
+        uni.showToast({ title: '视频地址无效', icon: 'none' })
+        return
+      }
+      this.videoPlayerSrc = src
+      this.videoPlayerOpen = true
+    },
+    closeVideoPlayer() {
+      this.videoPlayerOpen = false
+      this.videoPlayerSrc = ''
+    },
+    openMediaItem(item) {
+      const src = this.imageSrc(item)
+      if (!src) {
+        uni.showToast({ title: '文件地址无效', icon: 'none' })
+        return
+      }
       if (isUnitGalleryVideoItem(item)) {
-        uni.previewMedia({ sources: [{ url: src, type: 'video' }], current: 0 })
+        this.openVideoPlayer(item)
+        return
+      }
+      if (isUnitGalleryCadItem(item)) {
+        this.openCadFile(src, item)
+        return
+      }
+      if (isUnitGalleryDocumentItem(item)) {
+        this.openGalleryDocument(src, unitGalleryOpenDocumentFileType(item))
         return
       }
       uni.previewImage({ urls: [src], current: src })
     },
+    openCadFile(url, item) {
+      const name = (item && (item.name || this.fileLabel(item))) || 'CAD'
+      uni.showModal({
+        title: 'CAD 图纸',
+        content: `${name}\n小程序无法预览 DWG/DXF，可复制链接在电脑 CAD 软件中打开。`,
+        confirmText: '复制链接',
+        cancelText: '取消',
+        success: (res) => {
+          if (res.confirm) {
+            uni.setClipboardData({
+              data: url,
+              success: () => uni.showToast({ title: '链接已复制', icon: 'success' })
+            })
+          }
+        }
+      })
+    },
+    openGalleryDocument(url, fileType = 'pdf') {
+      uni.showLoading({ title: '打开文档…', mask: true })
+      uni.downloadFile({
+        url,
+        success: (res) => {
+          uni.hideLoading()
+          if (res.statusCode !== 200 || !res.tempFilePath) {
+            uni.showToast({ title: '文档打开失败', icon: 'none' })
+            return
+          }
+          uni.openDocument({
+            filePath: res.tempFilePath,
+            fileType,
+            showMenu: true,
+            fail: () => uni.showToast({ title: '文档打开失败', icon: 'none' })
+          })
+        },
+        fail: () => {
+          uni.hideLoading()
+          uni.showToast({ title: '文档下载失败', icon: 'none' })
+        }
+      })
+    },
     openLinkUpload() {
+      this.linkEditingId = ''
       this.linkUrl = ''
       this.linkMaterialType = '毛坯图'
+      this.linkDesignStyle = ''
+      this.linkRemark = ''
       this.linkUploadOpen = true
+    },
+    openLinkEdit(row) {
+      if (!row) return
+      this.linkEditingId = String(row.id || '')
+      this.linkUrl = row.url || ''
+      this.linkMaterialType = row.materialType || '毛坯图'
+      this.linkDesignStyle = row.designStyle || ''
+      this.linkRemark = row.remark || ''
+      this.linkUploadOpen = true
+    },
+    onLinkDesignStylePick(event) {
+      const index = Number(event.detail.value)
+      const picked = this.designStyleOptions[index]
+      this.linkDesignStyle = picked || ''
     },
     closeLinkUpload() {
       if (this.linkSaving) return
       this.linkUploadOpen = false
+      this.linkEditingId = ''
     },
     onLinkUrlInput(event) {
       this.linkUrl = event.detail.value
+    },
+    onLinkRemarkInput(event) {
+      this.linkRemark = event.detail.value
     },
     copyLink(url) {
       const target = normalizeUnitGalleryLinkUrl(url)
@@ -440,21 +640,45 @@ export default {
         return
       }
       this.linkSaving = true
+      const editing = Boolean(this.linkEditingId)
       try {
-        await mpAdminPlatformApi.createUnitGalleryLink({
+        const body = {
           folderId: this.folder.id,
-          buildingId: this.building.id,
           materialType: this.linkMaterialType,
+          designStyle: this.linkDesignStyle || '',
+          remark: (this.linkRemark || '').trim().slice(0, 200),
           url: normalized
-        })
+        }
+        if (editing) {
+          const editId = String(this.linkEditingId)
+          const stamp = unitGalleryLinkTimestamp()
+          const patched = loadUnitGalleryLinks().map((row) =>
+            String(row.id) === editId ? { ...row, ...body, updatedAt: stamp } : row
+          )
+          saveUnitGalleryLinks(patched)
+          try {
+            await mpAdminPlatformApi.updateUnitGalleryLink(editId, body)
+          } catch (err) {
+            /* 本地已写入，仍走 bundle 同步 */
+          }
+        } else {
+          await mpAdminPlatformApi.createUnitGalleryLink({
+            ...body,
+            buildingId: this.building.id
+          })
+        }
         await syncAdminPlatformBundle(
           () => mpAdminPlatformApi.getBundle(),
           (bundle) => mpAdminPlatformApi.putBundle(bundle)
         )
         this.activeTab = '链接'
-        await this.reloadLinks()
+        if (editing) {
+          this.links = unitGalleryLinksForFolder(this.folder.id)
+        } else {
+          await this.reloadLinks()
+        }
         this.closeLinkUpload()
-        uni.showToast({ title: '链接已保存', icon: 'success' })
+        uni.showToast({ title: editing ? '链接已更新' : '链接已保存', icon: 'success' })
       } catch (err) {
         uni.showToast({ title: (err && err.message) || '保存失败', icon: 'none' })
       } finally {
@@ -475,27 +699,113 @@ export default {
       if (this.uploading) return
       const remain = this.maxUploadFiles - this.uploadSlots.length
       if (remain <= 0) return
-      uni.chooseMedia({
-        count: remain,
-        mediaType: ['image', 'video'],
-        sourceType: ['album', 'camera'],
-        maxDuration: 120,
-        success: (res) => {
-          const list = res.tempFiles || []
-          if (!list.length) return
-          const added = list.map((file) => ({
-            path: file.tempFilePath,
-            preview: file.thumbTempFilePath || file.tempFilePath,
-            kind: file.fileType === 'video' ? 'video' : 'image'
-          }))
-          this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
+      const itemList =
+        this.activeTab === '平面图'
+          ? ['照片', 'CAD 图纸（dwg/dxf）', 'PDF / Office']
+          : ['图片或视频', 'PDF / Word / Excel / PPT / CAD']
+      uni.showActionSheet({
+        itemList,
+        success: (sheet) => {
+          if (this.activeTab === '平面图') {
+            if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
+            else if (sheet.tapIndex === 1) this.pickCadFiles(remain)
+            else if (sheet.tapIndex === 2) this.pickOfficeFiles(remain)
+            return
+          }
+          if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
+          else if (sheet.tapIndex === 1) this.pickOfficeFiles(remain, { includeCad: true })
         }
       })
+    },
+    pickImageOrVideo(remain) {
+      openCaseSystemPage(
+        'chooseMedia',
+        {
+          count: remain,
+          mediaType: ['image', 'video'],
+          sourceType: ['album', 'camera'],
+          maxDuration: 120,
+          success: (res) => {
+            const list = res.tempFiles || []
+            if (!list.length) return
+            const added = list.map((file) => ({
+              path: file.tempFilePath,
+              preview: file.thumbTempFilePath || file.tempFilePath,
+              kind: file.fileType === 'video' ? 'video' : 'image'
+            }))
+            this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
+          }
+        },
+        this
+      )
+    },
+    officeKindFromName(name = '') {
+      return officeKindFromFileName(name)
+    },
+    pickCadFiles(remain) {
+      if (typeof uni.chooseMessageFile !== 'function') {
+        uni.showToast({ title: '当前环境不支持选文件', icon: 'none' })
+        return
+      }
+      openCaseSystemPage(
+        'chooseMessageFile',
+        {
+          count: remain,
+          type: 'file',
+          extension: ['dwg', 'dxf'],
+          success: (res) => this.mergePickedOfficeFiles(res.tempFiles || [], { cadOnly: true })
+        },
+        this
+      )
+    },
+    pickOfficeFiles(remain, { includeCad = false } = {}) {
+      if (typeof uni.chooseMessageFile !== 'function') {
+        uni.showToast({ title: '当前环境不支持选文档', icon: 'none' })
+        return
+      }
+      const extension = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
+      if (includeCad) extension.push('dwg', 'dxf')
+      openCaseSystemPage(
+        'chooseMessageFile',
+        {
+          count: remain,
+          type: 'file',
+          extension,
+          success: (res) => this.mergePickedOfficeFiles(res.tempFiles || [], { includeCad })
+        },
+        this
+      )
+    },
+    mergePickedOfficeFiles(list, { cadOnly = false, includeCad = false } = {}) {
+      if (!list.length) return
+      const added = []
+      for (const file of list) {
+        const kind = this.officeKindFromName(file.name)
+        if (!kind) continue
+        if (cadOnly && kind !== 'cad') continue
+        if (!cadOnly && kind === 'cad' && !includeCad) continue
+        added.push({
+          path: file.path,
+          preview: '',
+          kind,
+          name: file.name
+        })
+      }
+      if (!added.length) {
+        const msg = cadOnly
+          ? '请选择 dwg 或 dxf 文件'
+          : includeCad
+            ? '支持 PDF/Word/Excel/PPT/CAD'
+            : '仅支持 PDF/Word/Excel/PPT'
+        uni.showToast({ title: msg, icon: 'none' })
+        return
+      }
+      this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
     },
     async submitUpload() {
       const paths = this.uploadSlots
       if (!paths.length) {
-        uni.showToast({ title: '请上传图片或视频', icon: 'none' })
+        uni.showToast({ title: '请上传图片、视频或文档', icon: 'none' })
         return
       }
       if (this.activeTab !== '平面图' && !this.uploadSpace) {
@@ -508,8 +818,8 @@ export default {
       try {
         for (let i = 0; i < paths.length; i += 1) {
           const slot = paths[i]
-          const localPath =
-            slot.kind === 'video' ? slot.path : await compressImagePath(slot.path)
+          let localPath = slot.path
+          if (slot.kind === 'image') localPath = await compressImagePath(slot.path)
           const upload = await mpEstateBuildingApi.uploadUnitGalleryImage(localPath)
           const url = normalizeUnitGalleryStoredUrl(pickUnitGalleryUploadUrl(upload))
           if (!url) throw new Error('上传失败')
@@ -517,8 +827,27 @@ export default {
             throw new Error('素材未写入公有存储，无法分享，请升级服务端后重试')
           }
           const mediaType = unitGalleryMediaTypeFromUpload(upload)
-          const ext = mediaType === 'video' ? '.mp4' : '.jpg'
-          const fileStem = `${mediaType === 'video' ? 'VID' : 'IMG'}_${todayUnitGalleryDate().replace(/\./g, '')}_${String(i + 1).padStart(3, '0')}${ext}`
+          const extMap = {
+            video: '.mp4',
+            pdf: '.pdf',
+            word: '.docx',
+            excel: '.xlsx',
+            ppt: '.pptx',
+            cad: /\.dxf$/i.test(slot.name || '') ? '.dxf' : '.dwg',
+            image: '.jpg'
+          }
+          const stemMap = {
+            video: 'VID',
+            pdf: 'PDF',
+            word: 'DOC',
+            excel: 'XLS',
+            ppt: 'PPT',
+            cad: 'CAD',
+            image: 'IMG'
+          }
+          const ext = extMap[mediaType] || '.jpg'
+          const stemPrefix = stemMap[mediaType] || 'IMG'
+          const fileStem = `${stemPrefix}_${todayUnitGalleryDate().replace(/\./g, '')}_${String(i + 1).padStart(3, '0')}${ext}`
           const space = this.activeTab === '平面图' ? '' : this.uploadSpace
           created.push({
             id: `ugi-${Date.now()}-${i}`,
@@ -677,12 +1006,55 @@ export default {
   border-radius: 12px;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
+.link-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 .link-type {
-  display: block;
   font-size: 16px;
   color: #e83b35;
   font-weight: 600;
   line-height: 1.4;
+}
+.link-style {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #666;
+  padding: 2px 8px;
+  background: #f5f5f5;
+  border-radius: 4px;
+}
+.link-remark {
+  display: block;
+  margin-top: 8px;
+  font-size: 14px;
+  color: #333;
+  line-height: 1.5;
+}
+.link-remark-input {
+  min-height: 72px;
+}
+.style-picker {
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #333;
+  background: #f7f8fa;
+  border-radius: 8px;
+  border: 1px solid #e8e8e8;
+}
+.link-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+.link-edit {
+  flex-shrink: 0;
+  color: #287cf0;
+  font-size: 14px;
 }
 .link-url {
   display: block;
@@ -780,11 +1152,113 @@ export default {
 .photo-frame {
   position: relative;
 }
+.photo-video-shell {
+  position: relative;
+  width: 100%;
+  height: 110px;
+  background: #1a1a1a;
+}
 .photo-img {
   width: 100%;
   height: 110px;
   display: block;
   background: #f0ebe6;
+}
+.photo-play-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+.photo-play-icon {
+  width: 44px;
+  height: 44px;
+  line-height: 44px;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 18px;
+}
+.photo-doc-shell {
+  position: relative;
+  width: 100%;
+  height: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(145deg, #f0ebe6 0%, #faf8f6 50%, #ebe6e1 100%);
+}
+.photo-doc-icon {
+  width: 48px;
+  height: 48px;
+}
+.photo-doc-label {
+  font-size: 12px;
+  color: #666;
+}
+.media-kind-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  font-size: 10px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  z-index: 1;
+}
+.media-kind-tag--light {
+  color: #666;
+  background: rgba(255, 255, 255, 0.88);
+}
+.slot-doc {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f5f3f1;
+}
+.slot-doc-icon {
+  width: 40px;
+  height: 40px;
+}
+.slot-pdf {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  font-weight: 700;
+  color: #e83b35;
+  background: #faf5f2;
+}
+.video-player-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0 calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.94);
+}
+.video-player {
+  width: 100%;
+  max-height: 72vh;
+}
+.video-player-close {
+  margin-top: 18px;
+  padding: 8px 26px;
+  color: #fff;
+  font-size: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 22px;
 }
 .photo-check {
   position: absolute;

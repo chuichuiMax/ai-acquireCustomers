@@ -20,6 +20,15 @@ export function pickPrimaryPlan(plans) {
   return list.find((row) => row.state === '上传成功') || list[0] || null
 }
 
+/** 单条方案下的可打开文件（兼容仅 fileUrl 的旧数据） */
+export function planFileEntries(plan = {}) {
+  const listed = Array.isArray(plan.files) ? plan.files.filter((item) => item && item.url) : []
+  if (!listed.length && plan.fileUrl) {
+    listed.push({ name: plan.fileName || '方案文件', url: plan.fileUrl })
+  }
+  return listed
+}
+
 export function planFileExt(fileName = '') {
   const match = String(fileName).match(/\.([a-zA-Z0-9]+)$/)
   return match ? match[1].toUpperCase() : 'PPT'

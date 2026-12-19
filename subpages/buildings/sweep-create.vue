@@ -74,7 +74,13 @@ import {
   SWEEP_DECOR_OPTIONS,
   SWEEP_LAYOUT_OPTIONS
 } from '../../utils/admin-platform-seed.mjs'
-import { appendBuildingSweep, formatSweepFilledAt, situationForDecor } from '../../utils/admin-platform-sweeps.mjs'
+import {
+  appendBuildingSweep,
+  formatSweepFilledAt,
+  situationForDecor,
+  sweepsForBuilding,
+  updateBuildingSweep
+} from '../../utils/admin-platform-sweeps.mjs'
 import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import {
@@ -97,6 +103,7 @@ export default {
       layoutIndex: -1,
       decorIndex: -1,
       competitorIndex: -1,
+      editSweepId: '',
       submitting: false,
       form: {
         customerName: '',
@@ -139,8 +146,33 @@ export default {
     } catch {
       this.employee = {}
     }
+    this.editSweepId = options && options.sweepId != null ? String(options.sweepId) : ''
+    if (this.editSweepId) {
+      uni.setNavigationBarTitle({ title: '编辑扫楼' })
+      this.prefillFromEdit()
+    }
   },
   methods: {
+    prefillFromEdit() {
+      if (!this.building || !this.editSweepId) return
+      const row = sweepsForBuilding(this.building).find((item) => String(item.id) === this.editSweepId)
+      if (!row) {
+        uni.showToast({ title: '扫楼记录不存在', icon: 'none' })
+        return
+      }
+      this.form = {
+        customerName: row.customerName || '',
+        layout: row.layout || '',
+        doorNo: row.doorNo || '',
+        area: row.area || '',
+        decorStatus: row.decorStatus || '',
+        situation: row.situation || situationForDecor(row.decorStatus) || '',
+        competitor: row.competitor || ''
+      }
+      this.layoutIndex = this.layoutOptions.indexOf(this.form.layout)
+      this.decorIndex = this.decorOptions.indexOf(this.form.decorStatus)
+      this.competitorIndex = this.competitorOptions.indexOf(this.form.competitor)
+    },
     onLayoutChange(e) {
       const index = Number(e.detail.value)
       this.layoutIndex = index
@@ -182,20 +214,24 @@ export default {
       }
       if (this.submitting) return
       this.submitting = true
-      const filler =
-        String(this.employee.name || this.employee.login_account || '').trim() || '张三'
-      const { saved } = appendBuildingSweep(this.building, {
+      const payload = {
         customerName,
         layout: this.form.layout,
         doorNo: String(this.form.doorNo).trim(),
         area: String(this.form.area).trim(),
         decorStatus: this.form.decorStatus,
         situation: String(this.form.situation || situationForDecor(this.form.decorStatus)).trim(),
-        competitor:
-          this.form.decorStatus === SWEEP_DECOR_DECORATED ? this.form.competitor : '',
-        filler,
+        competitor: this.form.decorStatus === SWEEP_DECOR_DECORATED ? this.form.competitor : '',
         filledAt: formatSweepFilledAt()
-      })
+      }
+      let saved = false
+      if (this.editSweepId) {
+        ;({ saved } = updateBuildingSweep(this.building, this.editSweepId, payload))
+      } else {
+        const filler =
+          String(this.employee.name || this.employee.login_account || '').trim() || '张三'
+        ;({ saved } = appendBuildingSweep(this.building, { ...payload, filler }))
+      }
       this.submitting = false
       if (!saved) {
         uni.showToast({ title: '保存失败', icon: 'none' })
@@ -205,7 +241,10 @@ export default {
         () => mpAdminPlatformApi.getBundle(),
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
-      uni.showToast({ title: '扫楼记录已添加', icon: 'success' })
+      uni.showToast({
+        title: this.editSweepId ? '扫楼记录已更新' : '扫楼记录已添加',
+        icon: 'success'
+      })
       setTimeout(() => uni.navigateBack(), 400)
     }
   }

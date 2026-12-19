@@ -14,6 +14,11 @@ import {
 } from './requirement-list-employee.mjs'
 import { getActiveGeneration, resolveAllowedShowUrl, WORKSPACE_HOME_PATH } from './active-generation.mjs'
 import { startLeadReminder, stopLeadReminder } from './lead-reminder'
+import {
+  defaultMpShareAppMessage,
+  defaultMpShareTimeline,
+  enableMpWechatShareMenus
+} from './mp-wechat-share.mjs'
 
 export const INTERNAL_HOME_PATH = WORKSPACE_HOME_PATH
 export const LOGIN_PATH = '/pages/login/login'
@@ -128,9 +133,30 @@ export async function enterInternalWorkspace() {
 }
 
 export const internalPageMixin = {
+  onShareAppMessage() {
+    if (this.internalAccessGranted === false) return undefined
+    if (typeof this.mpShareAppMessage === 'function') {
+      const custom = this.mpShareAppMessage()
+      if (custom === false) return undefined
+      if (custom && typeof custom === 'object') return custom
+    }
+    return defaultMpShareAppMessage()
+  },
+  onShareTimeline() {
+    if (this.internalAccessGranted === false) return undefined
+    if (typeof this.mpShareTimeline === 'function') {
+      const custom = this.mpShareTimeline()
+      if (custom === false) return undefined
+      if (custom && typeof custom === 'object') return custom
+    }
+    return defaultMpShareTimeline()
+  },
   onShow() {
     this._leadReminderVisible = true
-    if (this.internalAccessGranted) startLeadReminder(this)
+    if (this.internalAccessGranted) {
+      startLeadReminder(this)
+      enableMpWechatShareMenus()
+    }
   },
   onHide() {
     this._leadReminderVisible = false
@@ -153,7 +179,10 @@ export const internalPageMixin = {
 
       try {
         this.internalAccessGranted = await this.internalAccessCheck
-        if (this.internalAccessGranted && this._leadReminderVisible) startLeadReminder(this)
+        if (this.internalAccessGranted && this._leadReminderVisible) {
+          startLeadReminder(this)
+          enableMpWechatShareMenus()
+        }
         return this.internalAccessGranted
       } catch (error) {
         if (error.code !== 'INTERNAL_ACCESS_STALE') {

@@ -47,6 +47,7 @@ import {
   buildPmQualificationH5Link,
   buildPmWechatSharePayload
 } from '../../utils/estate-share.mjs'
+import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
 import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
 
 export default {
@@ -72,10 +73,11 @@ export default {
     this.employeeId = options && options.employeeId ? String(options.employeeId) : ''
     this.displayName = options && options.title ? decodeURIComponent(options.title) : ''
     uni.setNavigationBarTitle({ title: '项目经理资质' })
-    if (typeof uni.showShareMenu === 'function') {
-      uni.showShareMenu({ menus: ['shareAppMessage'] })
-    }
+    enableMpWechatShareAppMessageOnly()
     await this.loadImages()
+  },
+  onShow() {
+    enableMpWechatShareAppMessageOnly()
   },
   onShareAppMessage() {
     return buildPmWechatSharePayload(

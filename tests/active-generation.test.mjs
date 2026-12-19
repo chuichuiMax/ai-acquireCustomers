@@ -7,6 +7,7 @@ import {
   buildLockedPath,
   clearActiveGeneration,
   getActiveGeneration,
+  isWorkspaceStayRoute,
   resolveAllowedShowUrl,
   saveActiveGeneration,
   WORKSPACE_HOME_PATH
@@ -34,6 +35,12 @@ test('active generation storage saves and clears the in-flight task', () => {
   assert.deepEqual(getActiveGeneration(), { taskId: 'task-9', serviceEntry: '装修家居' })
   clearActiveGeneration()
   assert.equal(getActiveGeneration(), null)
+})
+
+test('building subpages stay after album picker foreground (news-create)', () => {
+  assert.equal(isWorkspaceStayRoute('subpages/buildings/news-create'), true)
+  assert.equal(resolveAllowedShowUrl('subpages/buildings/news-create', null), '')
+  assert.equal(resolveAllowedShowUrl('subpages/buildings/unit-folder', null), '')
 })
 
 test('unlock on generating page stays put instead of jumping to production', () => {

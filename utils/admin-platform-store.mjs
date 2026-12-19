@@ -24,6 +24,7 @@ import {
   WIKI_SEED
 } from './admin-platform-seed.mjs'
 import { buildingIdOf, isFallbackBuildingId } from './admin-platform-building-match.mjs'
+import { isPersistableNewsMediaUrl, sanitizeNewsMediaPreviews } from './admin-platform-news.mjs'
 export { ADMIN_PLATFORM_STORAGE_KEYS } from './admin-platform-storage-keys.mjs'
 import { ADMIN_PLATFORM_STORAGE_KEYS } from './admin-platform-storage-keys.mjs'
 
@@ -181,7 +182,9 @@ export function attachNewsMedia(items) {
   const mediaMap = loadBuildingNewsMedia()
   return (Array.isArray(items) ? items : []).map((item) => {
     const cached = mediaMap[String(item.id)]
-    const mediaPreviews = Array.isArray(cached) && cached.length ? cached : item.mediaPreviews || []
+    const raw =
+      Array.isArray(cached) && cached.length ? cached : item.mediaPreviews || []
+    const mediaPreviews = sanitizeNewsMediaPreviews(raw)
     return {
       ...item,
       mediaPreviews,
@@ -191,9 +194,7 @@ export function attachNewsMedia(items) {
 }
 
 export function persistNewsMedia(entryId, previews) {
-  const stable = (previews || []).filter(
-    (src) => src && typeof src === 'string' && !src.startsWith('wxfile://') && !src.startsWith('blob:')
-  )
+  const stable = (previews || []).filter(isPersistableNewsMediaUrl)
   if (!stable.length) return false
   const map = loadBuildingNewsMedia()
   map[String(entryId)] = stable

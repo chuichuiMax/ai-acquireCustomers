@@ -9,13 +9,23 @@ import {
   unitImageFileLabel,
   unitImageSpaceTag,
   unitGalleryImagesForFolder,
+  mergeUnitGalleryImagesFromServer,
   unitGalleryShareImagePath,
   pickUnitGalleryUploadUrl,
   normalizeUnitGalleryStoredUrl,
   normalizeUnitGalleryLinkUrl,
   filterUnitGalleryFolders,
-  unitGalleryImageDisplayUrl
+  unitGalleryImageDisplayUrl,
+  isUnitGalleryVideoItem,
+  isUnitGalleryPdfItem,
+  isUnitGalleryDocumentItem,
+  normalizeUnitGalleryMediaType,
+  unitGalleryMediaTypeFromUpload,
+  unitGalleryDocumentIconSrc,
+  officeKindFromFileName,
+  isUnitGalleryCadItem
 } from '../utils/admin-platform-unit-galleries.mjs'
+import { saveUnitGalleryImages } from '../utils/admin-platform-store.mjs'
 
 test('unitGalleriesForBuilding matches 新芙蓉之都 demo folders', () => {
   const rows = unitGalleriesForBuilding({ id: 'remote-uuid', name: '新芙蓉之都' })
@@ -87,6 +97,107 @@ test('filterUnitGalleryFolders matches name and remark', () => {
 
 test('normalizeUnitGalleryLinkUrl adds https scheme', () => {
   assert.equal(normalizeUnitGalleryLinkUrl('example.com/x'), 'https://example.com/x')
+})
+
+test('unit gallery video detection uses mediaType and storage path', () => {
+  assert.equal(
+    normalizeUnitGalleryMediaType({
+      url: '/public/videos/estate-unit-gallery/f/vid'
+    }),
+    'video'
+  )
+  assert.equal(
+    normalizeUnitGalleryMediaType({
+      media_type: 'video',
+      url: '/public/images/estate-unit-gallery/x.jpg'
+    }),
+    'video'
+  )
+  assert.ok(
+    isUnitGalleryVideoItem({
+      url: '/public/videos/estate-unit-gallery/358fb5c77cb81149ea34d1045c1ca331'
+    })
+  )
+  assert.equal(
+    isUnitGalleryVideoItem({
+      url: '/public/images/estate-unit-gallery/a.jpg'
+    }),
+    false
+  )
+})
+
+test('unit gallery pdf detection and public path', () => {
+  assert.ok(
+    isUnitGalleryPdfItem({
+      mediaType: 'pdf',
+      url: '/public/files/estate-unit-gallery/x.pdf'
+    })
+  )
+  assert.equal(
+    normalizeUnitGalleryMediaType({
+      url: '/public/files/estate-unit-gallery/report.pdf'
+    }),
+    'pdf'
+  )
+  assert.equal(
+    unitGalleryShareImagePath('files/estate-unit-gallery/a.pdf'),
+    '/public/files/estate-unit-gallery/a.pdf'
+  )
+  assert.equal(
+    unitGalleryMediaTypeFromUpload({ mediaType: 'pdf', url: '/public/files/estate-unit-gallery/a.pdf' }),
+    'pdf'
+  )
+  assert.equal(
+    normalizeUnitGalleryMediaType({ url: '/public/files/estate-unit-gallery/a.docx' }),
+    'word'
+  )
+  assert.equal(
+    normalizeUnitGalleryMediaType({ mediaType: 'excel', url: '/public/files/estate-unit-gallery/a.xlsx' }),
+    'excel'
+  )
+  assert.equal(
+    normalizeUnitGalleryMediaType({ mediaType: 'ppt', url: '/public/files/estate-unit-gallery/a.pptx' }),
+    'ppt'
+  )
+  assert.ok(isUnitGalleryDocumentItem({ mediaType: 'ppt' }))
+  assert.equal(unitGalleryDocumentIconSrc('word'), '/static/file-type-icons/word.svg')
+})
+
+test('unit gallery cad files for floor plans', () => {
+  assert.equal(officeKindFromFileName('平面.dwg'), 'cad')
+  assert.equal(
+    normalizeUnitGalleryMediaType({ url: '/public/files/estate-unit-gallery/plan.dxf' }),
+    'cad'
+  )
+  assert.ok(isUnitGalleryCadItem({ mediaType: 'cad', url: '/public/files/estate-unit-gallery/a.dwg' }))
+  assert.equal(unitGalleryDocumentIconSrc('cad'), '/static/file-type-icons/cad.svg')
+})
+
+test('mergeUnitGalleryImagesFromServer keeps local-only uploads until bundle sync', () => {
+  const folderId = 'merge-test-folder'
+  saveUnitGalleryImages([
+    {
+      id: 'local-ppt',
+      folderId,
+      materialType: '毛坯图',
+      url: '/public/files/estate-unit-gallery/local.pptx',
+      mediaType: 'ppt',
+      uploadedAt: '2026.12.18 12:00:00'
+    }
+  ])
+  mergeUnitGalleryImagesFromServer(folderId, [
+    {
+      id: 'remote-pdf',
+      folderId,
+      materialType: '毛坯图',
+      url: '/public/files/estate-unit-gallery/remote.pdf',
+      mediaType: 'pdf',
+      uploadedAt: '2026.12.17 12:00:00'
+    }
+  ])
+  const rows = unitGalleryImagesForFolder(folderId)
+  assert.equal(rows.length, 2)
+  assert.ok(rows.some((row) => row.id === 'local-ppt'))
 })
 
 test('demo seed images load for 新芙蓉之都 first folder', () => {

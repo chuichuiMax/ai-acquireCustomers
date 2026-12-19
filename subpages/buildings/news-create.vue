@@ -10,20 +10,32 @@
         <text class="label required">上传（图片/视频）</text>
         <view class="upload-row">
           <view
-            v-for="(slot, index) in imageSlots"
+            v-for="(slot, index) in mediaSlots"
             :key="index"
             class="upload-slot"
-            @click="onSlotTap(index)"
           >
-            <image v-if="slot" class="slot-img" :src="slot" mode="aspectFill" />
+            <image
+              v-if="slot && slot.kind === 'image'"
+              class="slot-img"
+              :src="slot.path"
+              mode="aspectFill"
+            />
+            <video
+              v-else-if="slot && slot.kind === 'video'"
+              class="slot-video"
+              :src="slot.path"
+              :show-center-play-btn="true"
+              :controls="false"
+              object-fit="cover"
+            />
             <view v-if="slot" class="slot-remove" @click.stop="removeSlot(index)">×</view>
-            <view v-else class="slot-empty">
-              <text class="slot-plus">+</text>
-              <text class="slot-hint">添加图片</text>
-            </view>
+          </view>
+          <view class="upload-slot slot-add" @click="pickMedia">
+            <text class="slot-plus">+</text>
+            <text class="slot-hint">添加素材</text>
           </view>
         </view>
-        <text class="field-hint">最多上传 {{ maxImages }} 张，点击图片右上角可移除</text>
+        <text class="field-hint">可多次添加图片或视频，点击右上角可移除（图片≤20MB，视频≤80MB）</text>
       </view>
 
       <view class="field">
@@ -49,7 +61,7 @@
         {{ previewBody }}
       </text>
       <text class="preview-meta">
-        已上传 {{ filledCount }} 张图片 · 发布人: {{ publisherLabel }}
+        已上传 {{ filledCount }} 个素材 · 发布人: {{ publisherLabel }}
       </text>
     </view>
 
@@ -61,26 +73,27 @@
 </template>
 
 <script>
-import { mpContentApi, mpMeApi } from '../../apis/mp'
+import { mpMeApi } from '../../apis/mp'
 import {
+  buildingNewsMediaUrlFromUpload,
   composeNewsAuthor,
   composePublisherPreview,
   compressImagePath,
   formatNewsPublishedAt,
+  prepareNewsMediaPick
 } from '../../utils/admin-platform-news.mjs'
-import { uploadCoverFilePath } from '../../utils/mp-upload-cover.mjs'
 import { errorMessage } from '../../utils/request'
+import { exportAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import { loadBuildingsCached, publishBuildingNews } from '../../utils/admin-platform-store.mjs'
-import { mpEstateBuildingApi } from '../../apis/mp'
+import { mpAdminPlatformApi, mpEstateBuildingApi } from '../../apis/mp'
 import {
   fetchEstateBuildingById,
   findEstateBuilding,
   normalizeEstateBuildingRow
 } from '../../utils/estate-buildings.mjs'
+import { markCaseSystemReturn, openCaseSystemPage } from '../../utils/share-entry.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
-
-const MAX_IMAGES = 3
 
 export default {
   data() {
@@ -88,14 +101,14 @@ export default {
       building: null,
       employee: {},
       content: '',
-      imageSlots: [null, null, null],
+      mediaSlots: [],
       submitting: false,
-      maxImages: MAX_IMAGES
+      pickingMedia: false
     }
   },
   computed: {
     filledCount() {
-      return this.imageSlots.filter(Boolean).length
+      return this.mediaSlots.length
     },
     publisherLabel() {
       return composePublisherPreview(this.building || {}, this.employee)
@@ -132,62 +145,90 @@ export default {
       this.employee = {}
     }
   },
+  onShow() {
+    markCaseSystemReturn(this)
+  },
   methods: {
-    onSlotTap(index) {
-      if (!this.imageSlots[index]) this.pickImage(index)
-    },
-    pickImage(index) {
-      if (index >= MAX_IMAGES) return
-      const remain = MAX_IMAGES - this.filledCount
-      uni.chooseImage({
-        count: Math.min(remain, 1),
-        sizeType: ['compressed'],
-        sourceType: ['album', 'camera'],
-        success: (res) => {
-          const path = res.tempFilePaths && res.tempFilePaths[0]
-          if (!path) return
-          const slots = [...this.imageSlots]
-          let target = index
-          if (!slots[target]) {
-            slots[target] = path
-          } else {
-            const empty = slots.findIndex((s) => !s)
-            if (empty === -1) return
-            target = empty
-            slots[target] = path
-          }
-          this.imageSlots = slots
-        },
-        fail: () => {
-          uni.showToast({ title: '无法打开相册，请检查权限', icon: 'none' })
+    pickMedia() {
+      if (this.pickingMedia || this.submitting) return
+      const onPickFail = () => {
+        uni.showToast({ title: '无法打开相册，请检查权限', icon: 'none' })
+      }
+      const handleFile = async (file) => {
+        if (!file || !file.tempFilePath) return
+        const fileType = file.fileType === 'video' ? 'video' : 'image'
+        this.pickingMedia = true
+        uni.showLoading({ title: fileType === 'video' ? '处理视频…' : '处理图片…', mask: true })
+        try {
+          const previewPath = await prepareNewsMediaPick(file.tempFilePath, fileType)
+          this.mediaSlots = [...this.mediaSlots, { kind: fileType, path: previewPath }]
+        } catch (err) {
+          uni.showToast({
+            title: errorMessage(err) || (err && err.message) || '文件不可用',
+            icon: 'none'
+          })
+        } finally {
+          uni.hideLoading()
+          this.pickingMedia = false
         }
-      })
+      }
+      if (typeof uni.chooseMedia === 'function') {
+        openCaseSystemPage(
+          'chooseMedia',
+          {
+            count: 1,
+            mediaType: ['image', 'video'],
+            sourceType: ['album', 'camera'],
+            sizeType: ['compressed'],
+            success: (res) => {
+              const file = res.tempFiles && res.tempFiles[0]
+              handleFile(file)
+            },
+            fail: onPickFail
+          },
+          this
+        )
+        return
+      }
+      openCaseSystemPage(
+        'chooseImage',
+        {
+          count: 1,
+          sizeType: ['compressed'],
+          sourceType: ['album', 'camera'],
+          success: async (res) => {
+            const path = res.tempFilePaths && res.tempFilePaths[0]
+            if (!path) return
+            await handleFile({ tempFilePath: path, fileType: 'image' })
+          },
+          fail: onPickFail
+        },
+        this
+      )
     },
     removeSlot(index) {
-      const slots = [...this.imageSlots]
-      slots[index] = null
-      this.imageSlots = slots
+      const slots = [...this.mediaSlots]
+      slots.splice(index, 1)
+      this.mediaSlots = slots
     },
     async onSubmit() {
       const text = String(this.content || '').trim()
-      const picked = this.imageSlots.filter(Boolean)
+      const picked = [...this.mediaSlots]
       if (!picked.length && !text) {
-        uni.showToast({ title: '请上传图片或填写楼盘信息', icon: 'none' })
+        uni.showToast({ title: '请上传图片/视频或填写楼盘信息', icon: 'none' })
         return
       }
       if (this.submitting) return
       this.submitting = true
       try {
         const mediaPreviews = []
-        for (const path of picked) {
-          const compressed = await compressImagePath(path)
-          const filePath = await uploadCoverFilePath(
-            mpContentApi.uploadCover.bind(mpContentApi),
-            compressed,
-            'building-news',
-            'uploads'
-          )
-          mediaPreviews.push(filePath)
+        for (const slot of picked) {
+          const uploadPath =
+            slot.kind === 'video' ? slot.path : await compressImagePath(slot.path)
+          const upload = await mpEstateBuildingApi.uploadBuildingNewsImage(uploadPath)
+          const publicPath = buildingNewsMediaUrlFromUpload(upload)
+          if (!publicPath) throw new Error('素材未写入公有存储，请升级服务端后重试')
+          mediaPreviews.push(publicPath)
         }
         const author = composeNewsAuthor(this.building, this.employee)
         const { saved, mediaSaved } = publishBuildingNews(
@@ -195,7 +236,7 @@ export default {
             buildingId: this.building.id,
             author,
             publishedAt: formatNewsPublishedAt(new Date()),
-            content: text || '这里是一线更新动态时自定义录入的文案',
+            content: text,
             state: '已发布',
             hasMedia: mediaPreviews.length > 0
           },
@@ -205,8 +246,13 @@ export default {
           uni.showToast({ title: '文案保存失败', icon: 'none' })
           return
         }
+        try {
+          await mpAdminPlatformApi.putBundle(exportAdminPlatformBundle())
+        } catch {
+          /* 下次进入详情会再同步 */
+        }
         if (mediaPreviews.length && !mediaSaved) {
-          uni.showToast({ title: '已发布；图片未写入本地缓存', icon: 'none', duration: 2500 })
+          uni.showToast({ title: '已发布；素材未写入本地缓存', icon: 'none', duration: 2500 })
         } else {
           uni.showToast({ title: '动态已发布', icon: 'success' })
         }
@@ -277,9 +323,7 @@ export default {
   background: #faf8f6;
   overflow: hidden;
 }
-.slot-empty {
-  width: 100%;
-  height: 100%;
+.slot-add {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -295,7 +339,8 @@ export default {
   font-size: 11px;
   color: #999;
 }
-.slot-img {
+.slot-img,
+.slot-video {
   width: 100%;
   height: 100%;
 }
@@ -311,6 +356,7 @@ export default {
   line-height: 20px;
   text-align: center;
   border-radius: 0 0 0 6px;
+  z-index: 2;
 }
 .field-hint {
   display: block;

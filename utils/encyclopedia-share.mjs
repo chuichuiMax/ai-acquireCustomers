@@ -1,4 +1,5 @@
 import { employeeFromMe } from './internal-access-policy.mjs'
+import { encyclopediaSheetKind } from './encyclopedia-files.mjs'
 
 export const ENCYCLOPEDIA_SHARE_PREVIEW_KEY = 'encyclopedia_mp_share_preview'
 export const ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY = 'encyclopedia_mp_article_preview'
@@ -86,10 +87,16 @@ export function collectEncyclopediaShareSheets(tabs, selectedKeys) {
       const url = String(sheet?.url || '').trim()
       return url && keys.has(encyclopediaSheetKey(sheet, index))
     })
-    .map(({ sheet }) => ({
-      title: String(sheet.title || '').trim() || '图片',
-      url: String(sheet.url).split('?')[0]
-    }))
+    .map(({ sheet }) => {
+      const url = String(sheet.url).split('?')[0]
+      const kind = sheet.kind || encyclopediaSheetKind(sheet)
+      const fallbackTitle = kind === 'video' ? '视频' : kind === 'pdf' ? 'PDF' : '图片'
+      return {
+        title: String(sheet.title || '').trim() || fallbackTitle,
+        url,
+        kind
+      }
+    })
 }
 
 /** 与当前勾选内容绑定的指纹；勾选变化后必须重新 createShare，避免 H5 仍指向旧分享。 */

@@ -3,6 +3,103 @@ import { loadWikiFilesCached, saveWikiFiles } from './admin-platform-store.mjs'
 
 export const ENCYCLOPEDIA_TYPE_FILTERS = ['全部', 'Word', 'PDF', '图库']
 
+const ENCYCLOPEDIA_VIDEO_EXT = /\.(mp4|mov|webm|m4v)(\?|#|$)/i
+const ENCYCLOPEDIA_PDF_EXT = /\.pdf(\?|#|$)/i
+const ENCYCLOPEDIA_WORD_EXT = /\.docx?(\?|#|$)/i
+const ENCYCLOPEDIA_EXCEL_EXT = /\.xls[x]?(\?|#|$)/i
+const ENCYCLOPEDIA_PPT_EXT = /\.pptx?(\?|#|$)/i
+const ENCYCLOPEDIA_CAD_EXT = /\.(dwg|dxf)(\?|#|$)/i
+const ENCYCLOPEDIA_VIDEO_PATH = /\/videos\/encyclopedia\//i
+const ENCYCLOPEDIA_PDF_PATH = /\/pdfs\/encyclopedia\//i
+const ENCYCLOPEDIA_FILES_PATH = /\/files\/encyclopedia\//i
+
+export const ENCYCLOPEDIA_DOC_LABELS = {
+  pdf: 'PDF',
+  word: 'Word',
+  excel: 'Excel',
+  ppt: 'PPT',
+  cad: 'CAD'
+}
+
+/** 与 PC `galleryDocumentIconUrl` 同源彩色图标 */
+export const ENCYCLOPEDIA_DOC_ICON_SRC = {
+  pdf: '/static/file-type-icons/pdf.svg',
+  word: '/static/file-type-icons/word.svg',
+  excel: '/static/file-type-icons/spreadsheet.svg',
+  ppt: '/static/file-type-icons/ppt.svg',
+  cad: '/static/file-type-icons/cad.svg'
+}
+
+export function isEncyclopediaDocumentKind(kind) {
+  return kind === 'pdf' || kind === 'word' || kind === 'excel' || kind === 'ppt' || kind === 'cad'
+}
+
+export function encyclopediaDocumentLabel(kind) {
+  return ENCYCLOPEDIA_DOC_LABELS[kind] || '文档'
+}
+
+export function encyclopediaDocumentIconSrc(kind) {
+  return ENCYCLOPEDIA_DOC_ICON_SRC[kind] || ENCYCLOPEDIA_DOC_ICON_SRC.pdf
+}
+
+export function encyclopediaOpenDocumentFileType(sheet = {}) {
+  const kind = encyclopediaSheetKind(sheet)
+  const url = String(sheet.url || '')
+  const ext = url.toLowerCase().match(/\.([a-z0-9]+)(?:\?|#|$)/)
+  const tail = ext && ext[1] ? ext[1] : ''
+  if (kind === 'pdf') return 'pdf'
+  if (kind === 'word') return tail === 'doc' ? 'doc' : 'docx'
+  if (kind === 'excel') return tail === 'xls' ? 'xls' : 'xlsx'
+  if (kind === 'ppt') return tail === 'ppt' ? 'ppt' : 'pptx'
+  if (kind === 'cad') return tail === 'dxf' ? 'dxf' : 'dwg'
+  return 'pdf'
+}
+
+/** 与后端图库 `kind` 及 URL 扩展名一致 */
+export function encyclopediaSheetKind(sheet = {}) {
+  const raw = String(sheet.kind || '').trim().toLowerCase()
+  if (
+    raw === 'image' ||
+    raw === 'video' ||
+    raw === 'pdf' ||
+    raw === 'word' ||
+    raw === 'excel' ||
+    raw === 'ppt' ||
+    raw === 'cad' ||
+    raw === 'link'
+  ) {
+    return raw
+  }
+  const url = String(sheet.url || '')
+  if (ENCYCLOPEDIA_VIDEO_EXT.test(url) || ENCYCLOPEDIA_VIDEO_PATH.test(url)) return 'video'
+  if (ENCYCLOPEDIA_PDF_EXT.test(url) || ENCYCLOPEDIA_PDF_PATH.test(url)) return 'pdf'
+  if (ENCYCLOPEDIA_WORD_EXT.test(url)) return 'word'
+  if (ENCYCLOPEDIA_EXCEL_EXT.test(url)) return 'excel'
+  if (ENCYCLOPEDIA_PPT_EXT.test(url)) return 'ppt'
+  if (ENCYCLOPEDIA_CAD_EXT.test(url)) return 'cad'
+  if (ENCYCLOPEDIA_FILES_PATH.test(url)) return 'pdf'
+  return 'image'
+}
+
+export function normalizeWikiShareSheet(sheet = {}) {
+  const url = String(sheet.url || '').trim()
+  const kind = encyclopediaSheetKind({ ...sheet, url })
+  const fallbackTitle =
+    kind === 'video'
+      ? '视频'
+      : isEncyclopediaDocumentKind(kind)
+        ? encyclopediaDocumentLabel(kind)
+        : kind === 'link'
+          ? '链接'
+          : '未命名'
+  const title = String(sheet.title || sheet.name || '').trim() || fallbackTitle
+  return {
+    title,
+    url,
+    kind
+  }
+}
+
 export function normalizeWikiFile(row = {}) {
   const name = String(row.name || '').trim()
   let type = String(row.type || row.file_type || '').toLowerCase()
@@ -89,23 +186,45 @@ export function wikiGalleryImages(file) {
   return Array.isArray(images) ? images.filter((row) => row && typeof row === 'object') : []
 }
 
+/** 列表文件夹封面：图库首图，或 Word/PDF 识别页首图 */
+export function wikiFileCoverUrl(file) {
+  const row = normalizeWikiFile(file)
+  if (row.type === 'gallery') {
+    const image = wikiGalleryImages(row).find(
+      (item) => item && item.url && String(item.url).trim() && item.url !== 'pending'
+    )
+    return image ? String(image.url).trim() : ''
+  }
+  const sheets = row.outline && row.outline.sheets
+  if (Array.isArray(sheets)) {
+    const sheet = sheets.find(
+      (item) => item && item.url && String(item.url).trim() && item.url !== 'pending'
+    )
+    if (sheet) return String(sheet.url).trim()
+  }
+  return ''
+}
+
 /** 可勾选分享的图片页：图库图片或 outline.sheets */
 export function wikiShareSheetTabs(file) {
   const row = file && typeof file === 'object' ? file : {}
   if (row.type === 'gallery') {
     return wikiGalleryImages(row)
-      .map((image) => ({
-        title: String(image.name || '').trim() || '图片',
-        url: String(image.url || '').trim()
-      }))
+      .map((image) =>
+        normalizeWikiShareSheet({
+          title: image.name,
+          name: image.name,
+          url: image.url,
+          kind: image.kind
+        })
+      )
       .filter((sheet) => sheet.url && sheet.url !== 'pending')
   }
   const sheets = row.outline && row.outline.sheets
   if (!Array.isArray(sheets) || !sheets.length) return []
-  return sheets.map((sheet) => ({
-    title: String(sheet.title || '').trim() || '未命名',
-    url: String(sheet.url || '').trim()
-  }))
+  return sheets
+    .map((sheet) => normalizeWikiShareSheet(sheet))
+    .filter((sheet) => sheet.url && sheet.url !== 'pending')
 }
 
 export function filterWikiFilesByKeyword(list, keyword = '') {

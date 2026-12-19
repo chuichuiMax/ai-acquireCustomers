@@ -624,6 +624,13 @@ export const mpEstateBuildingApi = {
       filePath,
       name: 'file'
     }),
+  /** 楼盘动态配图：OSS public，与 PC bundle 同步 */
+  uploadBuildingNewsImage: (filePath) =>
+    uploadFile({
+      url: '/api/mp/estate-buildings/building-news-images/upload',
+      filePath,
+      name: 'file'
+    }),
   listUnitGalleries: (buildingId, params = {}) => {
     const query = Object.entries(params)
       .filter(([, value]) => value !== '' && value != null)
@@ -673,6 +680,14 @@ export const mpAdminPlatformApi = {
     request({
       url: '/api/mp/admin-platform/unit-gallery-links',
       method: 'POST',
+      data,
+      silentAuth: true,
+      timeout: 15000
+    }),
+  updateUnitGalleryLink: (linkId, data) =>
+    request({
+      url: `/api/mp/admin-platform/unit-gallery-links/${encodeURIComponent(linkId)}`,
+      method: 'PUT',
       data,
       silentAuth: true,
       timeout: 15000

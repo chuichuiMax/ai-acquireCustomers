@@ -42,6 +42,7 @@ import {
   buildDesignerWechatSharePayload
 } from '../../utils/estate-share.mjs'
 import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
+import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
 
 function remoteAsset(path) {
   if (!path) return ''
@@ -74,10 +75,11 @@ export default {
     uni.setNavigationBarTitle({
       title: this.designerName || '设计师'
     })
-    if (typeof uni.showShareMenu === 'function') {
-      uni.showShareMenu({ menus: ['shareAppMessage'] })
-    }
+    enableMpWechatShareAppMessageOnly()
     await this.loadProfile()
+  },
+  onShow() {
+    enableMpWechatShareAppMessageOnly()
   },
   onShareAppMessage() {
     return buildDesignerWechatSharePayload(

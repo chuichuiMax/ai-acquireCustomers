@@ -71,7 +71,14 @@ export function buildingSecondaryTags(row = {}) {
   return buildingTagList(row).slice(1)
 }
 
+function detailProfileText(extra, key, fallback = '暂无资料') {
+  const value = extra && typeof extra === 'object' ? String(extra[key] || '').trim() : ''
+  return value || fallback
+}
+
+/** 与 PC `BuildingDetailView` · `profile` 计算字段同源（含房天下同步的 detailProfile） */
 export function buildingProfile(row = {}) {
+  const extra = row.detailProfile && typeof row.detailProfile === 'object' ? row.detailProfile : {}
   const address = `${row.province || ''}${row.city || ''}${row.district || ''} ${row.address || ''}`.trim()
   const propertyCategory =
     row.propertyKind === '商业' ? '商业' : BUILDING_PROFILE_DEFAULT.propertyCategory
@@ -80,7 +87,16 @@ export function buildingProfile(row = {}) {
     propertyCategory,
     developer: row.developer || BUILDING_PROFILE_DEFAULT.developer,
     propertyCompany: row.propertyCompany || BUILDING_PROFILE_DEFAULT.propertyCompany,
-    address: address || '—'
+    address: address || '—',
+    landArea: detailProfileText(extra, 'landArea', BUILDING_PROFILE_DEFAULT.landArea),
+    floorArea: detailProfileText(extra, 'floorArea', BUILDING_PROFILE_DEFAULT.floorArea),
+    households: detailProfileText(extra, 'households', BUILDING_PROFILE_DEFAULT.households),
+    plotRatio: detailProfileText(extra, 'plotRatio', BUILDING_PROFILE_DEFAULT.plotRatio),
+    buildingCount: detailProfileText(extra, 'buildingCount', BUILDING_PROFILE_DEFAULT.buildingCount),
+    propertyFee: detailProfileText(extra, 'propertyFee', BUILDING_PROFILE_DEFAULT.propertyFee),
+    floorStatus: detailProfileText(extra, 'floorStatus', BUILDING_PROFILE_DEFAULT.floorStatus),
+    openingTime: detailProfileText(extra, 'openingTime'),
+    deliveryTime: detailProfileText(extra, 'deliveryTime')
   }
 }
 
@@ -107,6 +123,16 @@ function roomCountLabel(rooms) {
 }
 
 export const UNIT_MEDIA_TAGS_DEFAULT = ['平面图', '毛坯', '效果', '平面']
+
+function floorPlanRowHasContent(plan = {}) {
+  if (!plan || typeof plan !== 'object') return false
+  const title = String(plan.title || plan.layout || '').trim()
+  if (title && title !== '户型') return true
+  if (String(plan.area || '').trim()) return true
+  if (Number(plan.rooms) > 0) return true
+  if (String(plan.image || plan.imageUrl || '').trim()) return true
+  return false
+}
 
 /** 与 PC `BuildingDetailView` · `building.floorPlans` 字段一致 */
 export function normalizeFloorPlanUnit(plan = {}, buildingId = '') {
@@ -138,7 +164,9 @@ export function unitsForBuilding(buildingOrId) {
   const id = String(buildingIdOf(buildingOrId) ?? '')
   const plans = building?.floorPlans
   if (Array.isArray(plans) && plans.length) {
-    return plans.map((plan) => normalizeFloorPlanUnit(plan, id))
+    return plans
+      .filter((plan) => floorPlanRowHasContent(plan))
+      .map((plan) => normalizeFloorPlanUnit(plan, id))
   }
   const custom = BUILDING_UNIT_SEED.filter((unit) => sameBuildingId(unit.buildingId, id))
   if (custom.length) return custom

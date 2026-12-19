@@ -1,6 +1,8 @@
 export const ACTIVE_GENERATION_KEY = 'mp_active_generation'
 export const WORKSPACE_HOME_PATH = '/pages/generate/generate'
 
+const WORKSPACE_STAY_PREFIXES = ['subpages/buildings/', 'subpages/mine/', 'subpages/generate/']
+
 export const WORKSPACE_STAY_ROUTES = new Set([
   'pages/generate/generate',
   'subpages/generate/locked',
@@ -8,6 +10,14 @@ export const WORKSPACE_STAY_ROUTES = new Set([
   'pages/manage/manage',
   'pages/buildings/buildings',
   'subpages/buildings/detail',
+  'subpages/buildings/news-create',
+  'subpages/buildings/sweep-create',
+  'subpages/buildings/unit-gallery',
+  'subpages/buildings/unit-folder',
+  'subpages/buildings/construction-info',
+  'subpages/buildings/designer-profile',
+  'subpages/buildings/pm-qualification',
+  'subpages/buildings/estate-h5-share',
   'subpages/mine/encyclopedia',
   'subpages/mine/encyclopedia-file',
   'subpages/mine/encyclopedia-share',
@@ -67,8 +77,15 @@ export function buildLockedPath(session) {
   )}`
 }
 
+export function isWorkspaceStayRoute(route) {
+  const path = String(route || '').replace(/^\//, '')
+  if (!path) return false
+  if (WORKSPACE_STAY_ROUTES.has(path)) return true
+  return WORKSPACE_STAY_PREFIXES.some((prefix) => path.startsWith(prefix))
+}
+
 export function resolveAllowedShowUrl(route, session) {
-  if (WORKSPACE_STAY_ROUTES.has(route)) return ''
+  if (isWorkspaceStayRoute(route)) return ''
   if (session && session.taskId) return buildLockedPath(session)
   return WORKSPACE_HOME_PATH
 }

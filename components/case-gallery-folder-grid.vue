@@ -30,10 +30,15 @@ import { mediaUrl } from '../utils/request'
 export default {
   props: {
     folders: { type: Array, default: () => [] },
-    activeId: { type: String, default: '' }
+    activeId: { type: String, default: '' },
+    /** 百科等场景：返回可直接用于 `<image src>` 的封面地址 */
+    resolveCover: { type: Function, default: null }
   },
   methods: {
     coverUrl(folder) {
+      if (typeof this.resolveCover === 'function') {
+        return this.resolveCover(folder) || ''
+      }
       const path = galleryCoverPath(folder)
       return path ? mediaUrl(path) : ''
     }

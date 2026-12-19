@@ -1,14 +1,19 @@
 <template>
   <view class="page">
     <view class="panel">
-      <input
-        class="search"
-        type="text"
-        :value="keyword"
-        placeholder="输入搜索关键词"
-        confirm-type="search"
-        @input="onKeyword"
-      />
+      <view class="search-wrap">
+        <text class="search-icon">⌕</text>
+        <input
+          class="search"
+          type="text"
+          :value="keyword"
+          placeholder="输入搜索关键词"
+          placeholder-class="search-placeholder"
+          placeholder-style="color: #9a9a9a; font-size: 16px;"
+          confirm-type="search"
+          @input="onKeyword"
+        />
+      </view>
       <view v-if="filteredFolders.length" class="folder-grid">
         <view
           v-for="folder in filteredFolders"
@@ -168,14 +173,36 @@ export default {
   padding: 20px 16px 40px;
   box-shadow: 0 1px 6px rgba(0, 0, 0, 0.06);
 }
-.search {
-  width: 100%;
+.search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   box-sizing: border-box;
+  width: 100%;
+  min-height: 52px;
   margin-bottom: 20px;
-  padding: 10px 12px;
-  font-size: 14px;
+  padding: 12px 16px;
   background: #f5f5f5;
-  border-radius: 8px;
+  border-radius: 10px;
+}
+.search-icon {
+  flex-shrink: 0;
+  color: #b0b0b0;
+  font-size: 18px;
+  line-height: 1;
+}
+.search {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  font-size: 16px;
+  line-height: 28px;
+  color: #333;
+  background: transparent;
+}
+.search-placeholder {
+  color: #9a9a9a;
+  font-size: 16px;
 }
 .folder-grid {
   display: flex;

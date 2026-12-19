@@ -1,13 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { buildingPhaseTotal, filterBuildings, unitsForBuilding } from '../utils/admin-platform-buildings.mjs'
+import {
+  buildingPhaseTotal,
+  buildingProfile,
+  filterBuildings,
+  unitsForBuilding
+} from '../utils/admin-platform-buildings.mjs'
 import { LINGNAN_BUILDING_ID } from '../utils/admin-platform-seed.mjs'
 import { BUILDING_SEED } from '../utils/admin-platform-seed.mjs'
 import {
   ADMIN_PLATFORM_STORAGE_KEYS,
   newsForBuilding,
-  normalizeBuildingRow
+  normalizeBuildingRow,
+  persistNewsMedia
 } from '../utils/admin-platform-store.mjs'
 import { BUILDING_NEWS_SEED, PRODUCT_PLAN_SEED, WIKI_FILE_SEED } from '../utils/admin-platform-seed.mjs'
 import { ENCYCLOPEDIA_FILE_SEED_COUNT } from '../utils/encyclopedia-files.mjs'
@@ -57,6 +63,24 @@ test('plansForBuilding matches 洋湖天序 demo PPT', () => {
   assert.equal(rows[0].fileName, PRODUCT_PLAN_SEED[0].fileName)
 })
 
+test('persistNewsMedia only stores remote URLs', () => {
+  globalThis.uni = {
+    getStorageSync: () => '',
+    setStorageSync: (_key, value) => {
+      const parsed = JSON.parse(value)
+      assert.equal(parsed['42'][0], '/api/mp/content/covers/1/file')
+      assert.equal(parsed['42'].length, 1)
+    }
+  }
+  const ok = persistNewsMedia(42, [
+    'wxfile://tmp/a.jpg',
+    'data:image/png;base64,xx',
+    '/api/mp/content/covers/1/file'
+  ])
+  assert.equal(ok, true)
+  delete globalThis.uni
+})
+
 test('newsForBuilding uses building-specific seed for 中海·寰宇未来', () => {
   const rows = newsForBuilding(2)
   const seeded = BUILDING_NEWS_SEED.filter((row) => row.buildingId === 2)
@@ -74,4 +98,19 @@ test('building filter supports keyword and region', () => {
 test('building phase total sums design building and done', () => {
   const phases = buildingPhaseTotal({ designUnits: 5, buildingUnits: 5, completedUnits: 5 })
   assert.equal(phases.total, 15)
+})
+
+test('buildingProfile reads opening and delivery from detailProfile', () => {
+  const profile = buildingProfile({
+    name: '能建天誉府',
+    detailProfile: {
+      openingTime: '2024年12月开盘',
+      deliveryTime: '2026年12月交房',
+      landArea: '33000㎡'
+    }
+  })
+  assert.equal(profile.openingTime, '2024年12月开盘')
+  assert.equal(profile.deliveryTime, '2026年12月交房')
+  assert.equal(profile.landArea, '33000㎡')
+  assert.equal(buildingProfile({}).openingTime, '暂无资料')
 })

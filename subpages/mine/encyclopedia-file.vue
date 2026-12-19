@@ -69,7 +69,29 @@
             >
               <text v-if="selected.includes(sheetSelectKey(sheet, si))">✓</text>
             </view>
-            <image class="image-thumb" :src="encyclopediaImageUrl(sheet.url)" mode="aspectFill" />
+            <view v-if="sheetKind(sheet) === 'video'" class="image-thumb media-video-wrap">
+              <video
+                class="image-thumb"
+                :src="encyclopediaImageUrl(sheet.url)"
+                muted
+                :controls="false"
+                :show-center-play-btn="false"
+                :show-play-btn="false"
+                object-fit="cover"
+              />
+              <view class="media-play-mask"><text class="media-play-icon">▶</text></view>
+              <text class="media-kind-tag">视频</text>
+            </view>
+            <view v-else-if="isDocumentKind(sheetKind(sheet))" class="image-thumb media-doc-wrap">
+              <image class="media-doc-icon" :src="documentIconSrc(sheet)" mode="aspectFit" />
+              <text class="media-kind-tag">{{ documentLabel(sheet) }}</text>
+            </view>
+            <image
+              v-else
+              class="image-thumb"
+              :src="encyclopediaImageUrl(sheet.url)"
+              mode="aspectFill"
+            />
             <text class="image-name">{{ sheet.title }}</text>
           </view>
         </view>
@@ -84,6 +106,22 @@
     <view v-if="hasContent" class="share-fab" @click="openShareSheet">
       <text class="share-fab-icon">↑</text>
       <text class="share-fab-text">分享</text>
+    </view>
+
+    <view v-if="videoPlayerOpen" class="video-player-mask" @click="closeVideoPlayer">
+      <video
+        v-if="videoPlayerSrc"
+        class="video-player"
+        :src="videoPlayerSrc"
+        controls
+        autoplay
+        object-fit="contain"
+        show-center-play-btn
+        enable-progress-gesture
+        show-fullscreen-btn
+        @click.stop
+      />
+      <text class="video-player-close" @click.stop="closeVideoPlayer">关闭</text>
     </view>
 
     <view v-if="shareOpen" class="share-mask" @click="closeShareSheet">
@@ -126,7 +164,12 @@ import {
   fetchEncyclopediaFiles,
   normalizeWikiFile,
   wikiShareSheetTabs,
-  encyclopediaImageDisplayUrl
+  encyclopediaImageDisplayUrl,
+  encyclopediaSheetKind,
+  isEncyclopediaDocumentKind,
+  encyclopediaDocumentIconSrc,
+  encyclopediaDocumentLabel,
+  encyclopediaOpenDocumentFileType
 } from '../../utils/encyclopedia-files.mjs'
 import {
   buildEncyclopediaH5Link,
@@ -150,6 +193,7 @@ import {
 import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
 import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
 import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
+import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
 const FILE_CACHE_KEY = 'encyclopedia_mp_file_cache'
 
 export default {
@@ -162,7 +206,9 @@ export default {
       shareCreating: false,
       _shareId: '',
       _shareLink: '',
-      _sharePayloadKey: ''
+      _sharePayloadKey: '',
+      videoPlayerOpen: false,
+      videoPlayerSrc: ''
     }
   },
   computed: {
@@ -204,7 +250,7 @@ export default {
     },
     shareHintText() {
       if (this.isGallery || (!this.parts.length && this.shareSheetTabs.length)) {
-        return '勾选图片后点右下「分享」，或点击图片预览大图'
+        return '勾选内容后点右下「分享」；点击项可预览图片、播放视频或打开 PDF'
       }
       if (this.shareSheetTabs.length) {
         return '可勾选章节或页面图片分享；点击章节可预览正文'
@@ -229,6 +275,7 @@ export default {
     }
   },
   async onShow() {
+    enableMpWechatShareAppMessageOnly()
     if (this.fileId) await this.refreshFileFromServer()
     try {
       const raw = uni.getStorageSync(ENCYCLOPEDIA_SHARE_SELECTION_KEY)
@@ -346,11 +393,69 @@ export default {
     sheetSelectKey(sheet, index) {
       return encyclopediaSheetKey(sheet, index)
     },
+    sheetKind(sheet) {
+      return encyclopediaSheetKind(sheet)
+    },
+    isDocumentKind(kind) {
+      return isEncyclopediaDocumentKind(kind)
+    },
+    documentIconSrc(sheet) {
+      return encyclopediaDocumentIconSrc(this.sheetKind(sheet))
+    },
+    documentLabel(sheet) {
+      return encyclopediaDocumentLabel(this.sheetKind(sheet))
+    },
     previewSheet(index) {
-      const urls = this.shareSheetTabs.map((sheet) => this.encyclopediaImageUrl(sheet.url)).filter(Boolean)
-      if (!urls.length) return
-      const current = urls[index] || urls[0]
-      uni.previewImage({ urls, current })
+      const sheet = this.shareSheetTabs[index]
+      if (!sheet) return
+      const kind = this.sheetKind(sheet)
+      const url = this.encyclopediaImageUrl(sheet.url)
+      if (!url) {
+        uni.showToast({ title: '文件地址无效', icon: 'none' })
+        return
+      }
+      if (kind === 'video') {
+        this.videoPlayerSrc = url
+        this.videoPlayerOpen = true
+        return
+      }
+      if (isEncyclopediaDocumentKind(kind)) {
+        this.openGalleryDocument(url, encyclopediaOpenDocumentFileType(sheet))
+        return
+      }
+      const imageUrls = this.shareSheetTabs
+        .filter((row) => this.sheetKind(row) === 'image')
+        .map((row) => this.encyclopediaImageUrl(row.url))
+        .filter(Boolean)
+      const current = url
+      uni.previewImage({ urls: imageUrls.length ? imageUrls : [current], current })
+    },
+    openGalleryDocument(url, fileType = 'pdf') {
+      uni.showLoading({ title: '打开文档…', mask: true })
+      uni.downloadFile({
+        url,
+        success: (res) => {
+          uni.hideLoading()
+          if (res.statusCode !== 200 || !res.tempFilePath) {
+            uni.showToast({ title: '文档打开失败', icon: 'none' })
+            return
+          }
+          uni.openDocument({
+            filePath: res.tempFilePath,
+            fileType,
+            showMenu: true,
+            fail: () => uni.showToast({ title: '文档打开失败', icon: 'none' })
+          })
+        },
+        fail: () => {
+          uni.hideLoading()
+          uni.showToast({ title: '文档下载失败', icon: 'none' })
+        }
+      })
+    },
+    closeVideoPlayer() {
+      this.videoPlayerOpen = false
+      this.videoPlayerSrc = ''
     },
     encyclopediaImageUrl(url) {
       return encyclopediaImageDisplayUrl(url, publicMediaUrl, mediaUrl)
@@ -825,5 +930,80 @@ export default {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.media-video-wrap,
+.media-doc-wrap {
+  position: relative;
+  width: 100%;
+  height: 120px;
+  background: #2a2a2a;
+}
+.media-doc-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #f0e8e4 0%, #faf7f4 50%, #ebe3de 100%);
+}
+.media-doc-icon {
+  width: 52px;
+  height: 52px;
+}
+.media-play-mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.15);
+  pointer-events: none;
+}
+.media-play-icon {
+  width: 40px;
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 16px;
+}
+.media-kind-tag {
+  position: absolute;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 6px;
+  font-size: 10px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 4px;
+  z-index: 1;
+}
+.media-doc-wrap .media-kind-tag {
+  color: #666;
+  background: rgba(255, 255, 255, 0.85);
+}
+.video-player-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0 calc(24px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, 0.94);
+}
+.video-player {
+  width: 100%;
+  max-height: 72vh;
+}
+.video-player-close {
+  margin-top: 18px;
+  padding: 8px 26px;
+  color: #fff;
+  font-size: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 22px;
 }
 </style>

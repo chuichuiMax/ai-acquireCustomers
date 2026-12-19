@@ -65,6 +65,24 @@
       </view>
 
       <view class="photo-content">
+        <view v-if="showCaseInfoCard" class="case-info-card">
+          <view class="case-info-col">
+            <view v-for="row in caseInfoLeft" :key="row.label" class="case-info-row">
+              <text class="case-info-label">{{ row.label }}</text>
+              <view v-if="row.call" class="case-info-value case-info-designer">
+                <text>{{ row.value }}</text>
+                <text class="case-call" @click="callDesigner">拨打</text>
+              </view>
+              <text v-else class="case-info-value">{{ row.value }}</text>
+            </view>
+          </view>
+          <view class="case-info-col">
+            <view v-for="row in caseInfoRight" :key="row.label" class="case-info-row">
+              <text class="case-info-label">{{ row.label }}</text>
+              <text class="case-info-value">{{ row.value }}</text>
+            </view>
+          </view>
+        </view>
         <view v-if="loadingItems" class="state-block">正在加载图片…</view>
         <view v-else-if="!items.length" class="state-block">该图库暂无图片素材</view>
         <view v-else class="photo-grid">
@@ -155,6 +173,7 @@ import { filterCaseGalleryChildren } from '../../utils/case-gallery.mjs'
 import { mpContentApi, mpMeApi } from '../../apis/mp'
 import { errorMessage, galleryThumbUrl, getToken, mediaUrl } from '../../utils/request'
 import { internalPageMixin } from '../../utils/internal-access'
+import { defaultMpShareAppMessage } from '../../utils/mp-wechat-share.mjs'
 import {
   MATERIAL_LIBRARY_STYLE_OPTIONS,
   galleryStyle,
@@ -222,6 +241,42 @@ export default {
     },
     selectedIds() {
       return this.selection.orderedIds
+    },
+    showCaseInfoCard() {
+      return Boolean(this.activeGallery && this.activeGallery.parent_id)
+    },
+    caseInfoLeft() {
+      return this.caseInfoColumns.left
+    },
+    caseInfoRight() {
+      return this.caseInfoColumns.right
+    },
+    caseInfoColumns() {
+      const gallery = this.activeGallery || {}
+      const areaRaw = gallery.area ? String(gallery.area).trim() : ''
+      const areaText = areaRaw
+        ? (areaRaw.endsWith('㎡') || areaRaw.endsWith('m²') ? areaRaw : `${areaRaw}㎡`)
+        : '—'
+      const designer = (gallery.designer_name || '').trim() || '—'
+      const phone = (gallery.designer_phone || '').trim()
+      return {
+        left: [
+          { label: '楼盘地址', value: (gallery.building_name || '').trim() || '—' },
+          { label: '业主姓名', value: (gallery.owner_name || '').trim() || '—' },
+          { label: '户型', value: (gallery.unit_layout || '').trim() || '—' },
+          { label: '面积㎡', value: areaText },
+          {
+            label: '设计师姓名',
+            value: designer,
+            call: Boolean(phone)
+          }
+        ],
+        right: [
+          { label: '基础装修', value: (gallery.basic_decoration || '').trim() || '—' },
+          { label: '木制品', value: (gallery.wood_products || '').trim() || '—' },
+          { label: '主材', value: (gallery.main_materials || '').trim() || '—' }
+        ]
+      }
     }
   },
   onLoad() {
@@ -237,13 +292,12 @@ export default {
     if (this.shareSnapshot) this.watchShareAttempt(this.shareSnapshot)
     markCaseSystemReturn(this)
     if (!(await this.ensureInternalAccess())) return
-    this.hideWechatShareMenu()
     this.loadGalleries()
   },
   onShareAppMessage() {
     // Only the native callback creates a WeChat share; the button click never POSTs.
     const attempt = this.startShareAttempt()
-    if (!attempt) return null // Native open-type is unavailable until a secure token exists.
+    if (!attempt) return defaultMpShareAppMessage()
     beginCaseComponentAction('shareAppMessage', this)
     const payload = buildWechatSharePayload(attempt)
     return {
@@ -311,6 +365,16 @@ export default {
       } finally {
         this.loadingItems = false
       }
+    },
+    callDesigner() {
+      const phone = (this.activeGallery && this.activeGallery.designer_phone
+        ? String(this.activeGallery.designer_phone)
+        : '').trim()
+      if (!/^1[3-9]\d{9}$/.test(phone)) {
+        uni.showToast({ title: '暂无设计师电话', icon: 'none' })
+        return
+      }
+      uni.makePhoneCall({ phoneNumber: phone })
     },
     closeGallery() {
       this.activeGalleryId = ''
@@ -772,6 +836,51 @@ export default {
   box-sizing: border-box;
   padding: 18px 14px 120px;
   background: #f4f4f4;
+}
+.case-info-card {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 14px 12px;
+  background: #fff;
+  border: 2px solid #c62828;
+  border-radius: 4px;
+  box-sizing: border-box;
+}
+.case-info-col {
+  flex: 1;
+  min-width: 0;
+}
+.case-info-row {
+  margin-bottom: 10px;
+}
+.case-info-row:last-child {
+  margin-bottom: 0;
+}
+.case-info-label {
+  display: block;
+  color: #888;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.case-info-value {
+  display: block;
+  margin-top: 2px;
+  color: #222;
+  font-size: 15px;
+  line-height: 1.4;
+  word-break: break-all;
+}
+.case-info-designer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.case-call {
+  flex-shrink: 0;
+  color: #287cf0;
+  font-size: 14px;
 }
 .photo-grid {
   display: block;

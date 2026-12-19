@@ -36,11 +36,85 @@ export const UNIT_GALLERY_SPACES = [
 ]
 
 const UNIT_GALLERY_VIDEO_EXT = /\.(mp4|mov|webm|m4v)(\?|#|$)/i
+const UNIT_GALLERY_PDF_EXT = /\.pdf(\?|#|$)/i
+const UNIT_GALLERY_WORD_EXT = /\.docx?(\?|#|$)/i
+const UNIT_GALLERY_EXCEL_EXT = /\.xls[x]?(\?|#|$)/i
+const UNIT_GALLERY_PPT_EXT = /\.pptx?(\?|#|$)/i
+const UNIT_GALLERY_CAD_EXT = /\.(dwg|dxf)(\?|#|$)/i
+const UNIT_GALLERY_VIDEO_PATH = /\/videos\/estate-unit-gallery\//i
+const UNIT_GALLERY_IMAGE_PATH = /\/images\/estate-unit-gallery\//i
+const UNIT_GALLERY_FILE_PATH = /\/files\/estate-unit-gallery\//i
+
+const DOC_MEDIA_KINDS = new Set(['pdf', 'word', 'excel', 'ppt', 'cad'])
+
+export const UNIT_GALLERY_DOC_LABELS = {
+  pdf: 'PDF',
+  word: 'Word',
+  excel: 'Excel',
+  ppt: 'PPT',
+  cad: 'CAD'
+}
+
+/** 与 PC `unitGalleryDocumentIconUrl` 同源彩色图标（static SVG） */
+export const UNIT_GALLERY_DOC_ICON_SRC = {
+  pdf: '/static/file-type-icons/pdf.svg',
+  word: '/static/file-type-icons/word.svg',
+  excel: '/static/file-type-icons/spreadsheet.svg',
+  ppt: '/static/file-type-icons/ppt.svg',
+  cad: '/static/file-type-icons/cad.svg'
+}
+
+export function unitGalleryDocumentLabel(kind) {
+  return UNIT_GALLERY_DOC_LABELS[kind] || '文档'
+}
+
+export function unitGalleryDocumentIconSrc(kind) {
+  return UNIT_GALLERY_DOC_ICON_SRC[kind] || UNIT_GALLERY_DOC_ICON_SRC.pdf
+}
+
+export function normalizeUnitGalleryMediaType(item = {}) {
+  const raw =
+    item.mediaType != null
+      ? item.mediaType
+      : item.media_type != null
+        ? item.media_type
+        : ''
+  const explicit = String(raw || '').trim().toLowerCase()
+  if (['image', 'video', 'pdf', 'word', 'excel', 'ppt', 'cad'].includes(explicit)) return explicit
+  const url = String(item.url || '')
+  if (UNIT_GALLERY_VIDEO_PATH.test(url)) return 'video'
+  if (UNIT_GALLERY_IMAGE_PATH.test(url)) return 'image'
+  if (UNIT_GALLERY_CAD_EXT.test(url)) return 'cad'
+  if (UNIT_GALLERY_PDF_EXT.test(url)) return 'pdf'
+  if (UNIT_GALLERY_WORD_EXT.test(url)) return 'word'
+  if (UNIT_GALLERY_EXCEL_EXT.test(url)) return 'excel'
+  if (UNIT_GALLERY_PPT_EXT.test(url)) return 'ppt'
+  if (UNIT_GALLERY_FILE_PATH.test(url)) return 'pdf'
+  if (UNIT_GALLERY_VIDEO_EXT.test(url)) return 'video'
+  return 'image'
+}
+
+export function normalizeUnitGalleryImageRow(row = {}) {
+  return {
+    ...row,
+    mediaType: normalizeUnitGalleryMediaType(row)
+  }
+}
 
 export function isUnitGalleryVideoItem(item) {
-  if (item?.mediaType === 'video') return true
-  if (item?.mediaType === 'image') return false
-  return UNIT_GALLERY_VIDEO_EXT.test(String(item?.url || ''))
+  return normalizeUnitGalleryMediaType(item) === 'video'
+}
+
+export function isUnitGalleryDocumentItem(item) {
+  return DOC_MEDIA_KINDS.has(normalizeUnitGalleryMediaType(item))
+}
+
+export function isUnitGalleryPdfItem(item) {
+  return normalizeUnitGalleryMediaType(item) === 'pdf'
+}
+
+export function isUnitGalleryImageItem(item) {
+  return normalizeUnitGalleryMediaType(item) === 'image'
 }
 
 /** PC `displayName(fileName, room)` */
@@ -80,6 +154,14 @@ export function todayUnitGalleryDate(date = new Date()) {
   return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`
 }
 
+/** 与 PC 户型图库链接 uploadedAt / updatedAt 一致 */
+export function unitGalleryLinkTimestamp(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date)
+  if (Number.isNaN(d.getTime())) return ''
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
 export function nextUnitGalleryImageId(rows) {
   return (Array.isArray(rows) ? rows : []).reduce((max, row) => {
     const n = Number(String(row.id || '').replace(/\D/g, ''))
@@ -114,7 +196,11 @@ export function unitGalleryShareImagePath(url) {
     if (/^https?:\/\//i.test(raw)) {
       const { pathname } = new URL(raw)
       if (pathname.startsWith('/public/')) return pathname
-      for (const marker of ['/images/estate-unit-gallery/', '/videos/estate-unit-gallery/']) {
+      for (const marker of [
+        '/images/estate-unit-gallery/',
+        '/videos/estate-unit-gallery/',
+        '/files/estate-unit-gallery/'
+      ]) {
         const idx = pathname.indexOf(marker)
         if (idx >= 0) return `/public${pathname.slice(idx)}`
       }
@@ -122,7 +208,7 @@ export function unitGalleryShareImagePath(url) {
   } catch {
     return raw
   }
-  if (/^(images|videos)\/estate-unit-gallery\//.test(raw)) return `/public/${raw}`
+  if (/^(images|videos|files)\/estate-unit-gallery\//.test(raw)) return `/public/${raw}`
   if (raw.startsWith('public/')) return `/${raw}`
   return raw
 }
@@ -161,9 +247,43 @@ export function pickUnitGalleryUploadUrl(payload) {
 
 export function unitGalleryMediaTypeFromUpload(payload) {
   const body = payload && typeof payload === 'object' ? payload : {}
-  if (body.mediaType === 'video') return 'video'
-  if (body.mediaType === 'image') return 'image'
-  return UNIT_GALLERY_VIDEO_EXT.test(pickUnitGalleryUploadUrl(body)) ? 'video' : 'image'
+  const rawType = String(body.mediaType || body.media_type || '').toLowerCase()
+  if (['image', 'video', 'pdf', 'word', 'excel', 'ppt', 'cad'].includes(rawType)) return rawType
+  const uploadedUrl = pickUnitGalleryUploadUrl(body)
+  if (UNIT_GALLERY_CAD_EXT.test(uploadedUrl)) return 'cad'
+  if (UNIT_GALLERY_PDF_EXT.test(uploadedUrl)) return 'pdf'
+  if (UNIT_GALLERY_WORD_EXT.test(uploadedUrl)) return 'word'
+  if (UNIT_GALLERY_EXCEL_EXT.test(uploadedUrl)) return 'excel'
+  if (UNIT_GALLERY_PPT_EXT.test(uploadedUrl)) return 'ppt'
+  if (UNIT_GALLERY_FILE_PATH.test(uploadedUrl)) return 'pdf'
+  return UNIT_GALLERY_VIDEO_EXT.test(uploadedUrl) ? 'video' : 'image'
+}
+
+export function unitGalleryOpenDocumentFileType(item = {}) {
+  const kind = normalizeUnitGalleryMediaType(item)
+  const url = String(item.url || '')
+  const ext = url.toLowerCase().match(/\.([a-z0-9]+)(?:\?|#|$)/)
+  const tail = ext && ext[1] ? ext[1] : ''
+  if (kind === 'pdf') return 'pdf'
+  if (kind === 'word') return tail === 'doc' ? 'doc' : 'docx'
+  if (kind === 'excel') return tail === 'xls' ? 'xls' : 'xlsx'
+  if (kind === 'ppt') return tail === 'ppt' ? 'ppt' : 'pptx'
+  if (kind === 'cad') return tail === 'dxf' ? 'dxf' : 'dwg'
+  return 'pdf'
+}
+
+export function isUnitGalleryCadItem(item) {
+  return normalizeUnitGalleryMediaType(item) === 'cad'
+}
+
+export function officeKindFromFileName(name = '') {
+  const lower = String(name || '').toLowerCase()
+  if (lower.endsWith('.pdf')) return 'pdf'
+  if (/\.docx?$/.test(lower)) return 'word'
+  if (/\.xlsx?$/.test(lower)) return 'excel'
+  if (/\.pptx?$/.test(lower)) return 'ppt'
+  if (/\.(dwg|dxf)$/.test(lower)) return 'cad'
+  return ''
 }
 
 /** 保存到图库记录时优先保留可分享的 `/public/` 相对路径 */
@@ -246,28 +366,69 @@ export function unitGalleriesForBuilding(building = {}, unitId = '') {
   return rows.filter((row) => String(row.unitId || '') === unit)
 }
 
+function unitGalleryListRowKey(row) {
+  if (row?.id != null && row.id !== '') return String(row.id)
+  const url = normalizeUnitGalleryStoredUrl(row?.url)
+  return url || ''
+}
+
+function unitGalleryRowRevision(row) {
+  const updated = String(row?.updatedAt || '')
+  const uploaded = String(row?.uploadedAt || '')
+  return updated > uploaded ? updated : uploaded
+}
+
+function mergeUnitGalleryFolderRows(local, remote) {
+  const byKey = new Map()
+  for (const row of [...(local || []), ...(remote || [])]) {
+    const key = unitGalleryListRowKey(row)
+    if (!key) continue
+    const existing = byKey.get(key)
+    if (!existing) {
+      byKey.set(key, row)
+      continue
+    }
+    byKey.set(key, unitGalleryRowRevision(row) > unitGalleryRowRevision(existing) ? row : existing)
+  }
+  const merged = []
+  const seen = new Set()
+  for (const row of [...(remote || []), ...(local || [])]) {
+    const key = unitGalleryListRowKey(row)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    merged.push(byKey.get(key))
+  }
+  return merged
+}
+
 export function unitGalleryImagesForFolder(folderId) {
   const id = String(folderId ?? '')
   if (!id) return []
   return loadUnitGalleryImages()
     .filter((row) => String(row.folderId) === id)
-    .map((row) => ({
-      ...row,
-      url: normalizeUnitGalleryStoredUrl(row.url)
-    }))
+    .map((row) =>
+      normalizeUnitGalleryImageRow({
+        ...row,
+        url: normalizeUnitGalleryStoredUrl(row.url)
+      })
+    )
 }
 
 /** 将服务端该文件夹图片合并进本地 unitGalleryImages（与案例库拉服务端列表类似） */
 export function mergeUnitGalleryImagesFromServer(folderId, serverRows) {
   const fid = String(folderId ?? '').trim()
   if (!fid) return []
-  const remote = (Array.isArray(serverRows) ? serverRows : []).map((row) => ({
-    ...row,
-    url: normalizeUnitGalleryStoredUrl(row.url)
-  }))
+  const remote = (Array.isArray(serverRows) ? serverRows : []).map((row) =>
+    normalizeUnitGalleryImageRow({
+      ...row,
+      url: normalizeUnitGalleryStoredUrl(row.url)
+    })
+  )
+  const localFolder = loadUnitGalleryImages().filter((row) => String(row.folderId) === fid)
+  const mergedFolder = mergeUnitGalleryFolderRows(localFolder, remote)
   const others = loadUnitGalleryImages().filter((row) => String(row.folderId) !== fid)
-  saveUnitGalleryImages([...remote, ...others])
-  return remote
+  saveUnitGalleryImages([...mergedFolder, ...others])
+  return mergedFolder
 }
 
 export function mergeUnitGalleriesFromServer(buildingId, unitId, serverRows) {
@@ -292,9 +453,11 @@ export function mergeUnitGalleryLinksFromServer(folderId, serverRows) {
     ...row,
     url: normalizeUnitGalleryLinkUrl(row.url)
   }))
+  const localFolder = loadUnitGalleryLinks().filter((row) => String(row.folderId) === fid)
+  const mergedFolder = mergeUnitGalleryFolderRows(localFolder, remote)
   const others = loadUnitGalleryLinks().filter((row) => String(row.folderId) !== fid)
-  saveUnitGalleryLinks([...remote, ...others])
-  return remote
+  saveUnitGalleryLinks([...mergedFolder, ...others])
+  return mergedFolder
 }
 
 export function unitGalleryLinksForFolder(folderId) {

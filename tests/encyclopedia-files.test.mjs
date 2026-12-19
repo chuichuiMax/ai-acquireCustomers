@@ -9,6 +9,9 @@ import {
   wikiGalleryImages,
   wikiShareSheetTabs,
   wikiFileHasOutline,
+  wikiFileCoverUrl,
+  encyclopediaSheetKind,
+  normalizeWikiShareSheet,
   encyclopediaObjectKeyFromUrl,
   encyclopediaPublicImagePath,
   encyclopediaImageDisplayUrl
@@ -82,6 +85,40 @@ test('gallery file maps images for share tabs', () => {
   assert.equal(wikiGalleryImages(file).length, 2)
   assert.equal(wikiShareSheetTabs(file).length, 1)
   assert.equal(wikiFileHasOutline(file), true)
+  assert.equal(wikiFileCoverUrl(file), '/public/encyclopedia/g1/images/x.png')
+})
+
+test('encyclopediaSheetKind detects video pdf and gallery kind field', () => {
+  assert.equal(
+    encyclopediaSheetKind({ url: '/public/videos/encyclopedia/g1/a.mp4' }),
+    'video'
+  )
+  assert.equal(encyclopediaSheetKind({ url: '/public/encyclopedia/x/doc.pdf' }), 'pdf')
+  assert.equal(encyclopediaSheetKind({ kind: 'word', url: '/public/encyclopedia/g1/files/a.docx' }), 'word')
+  assert.equal(encyclopediaSheetKind({ kind: 'ppt', url: '/public/encyclopedia/g1/files/slides.pptx' }), 'ppt')
+  assert.equal(
+    encyclopediaSheetKind({ kind: 'cad', url: '/public/encyclopedia/g1/files/plan.dwg' }),
+    'cad'
+  )
+  assert.equal(
+    normalizeWikiShareSheet({ name: 'v1', url: '/public/videos/encyclopedia/v1', kind: 'video' }).kind,
+    'video'
+  )
+})
+
+test('wikiFileCoverUrl uses first outline sheet for documents', () => {
+  const file = normalizeWikiFile({
+    id: 'w1',
+    name: 'demo.word',
+    type: 'word',
+    outline: {
+      sheets: [
+        { title: 'p1', url: 'pending' },
+        { title: 'p2', url: '/public/encyclopedia/w1/sheets/1.png' }
+      ]
+    }
+  })
+  assert.equal(wikiFileCoverUrl(file), '/public/encyclopedia/w1/sheets/1.png')
 })
 
 test('filterWikiFilesByTab treats real pdf like PC', () => {

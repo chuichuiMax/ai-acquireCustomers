@@ -9,7 +9,8 @@
 		{
 			"path": "pages/generate/generate",
 			"style": {
-				"navigationBarTitleText": "生产"
+				"navigationBarTitleText": "生产",
+				"enableShareTimeline": true
 			}
 		},
 		{
@@ -21,43 +22,50 @@
 		{
 			"path": "pages/manage/manage",
 			"style": {
-				"navigationBarTitleText": "生产记录"
+				"navigationBarTitleText": "生产记录",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/manage/video-detail",
 			"style": {
-				"navigationBarTitleText": "视频详情"
+				"navigationBarTitleText": "视频详情",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/buildings/buildings",
 			"style": {
-				"navigationBarTitleText": "楼盘管理"
+				"navigationBarTitleText": "楼盘管理",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/materials/materials",
 			"style": {
-				"navigationBarTitleText": "案例"
+				"navigationBarTitleText": "案例",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/cover/cover",
 			"style": {
-				"navigationBarTitleText": "生成图片"
+				"navigationBarTitleText": "生成图片",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/mine/mine",
 			"style": {
-				"navigationBarTitleText": "我的"
+				"navigationBarTitleText": "我的",
+				"enableShareTimeline": true
 			}
 		},
 		{
 			"path": "pages/home/home",
 			"style": {
-				"navigationBarTitleText": "首页"
+				"navigationBarTitleText": "首页",
+				"enableShareTimeline": true
 			}
 		}
 	],
@@ -212,7 +220,8 @@
 				{
 					"path": "encyclopedia",
 					"style": {
-						"navigationBarTitleText": "鸿扬百科"
+						"navigationBarTitleText": "鸿扬百科",
+						"enableShareTimeline": true
 					}
 				},
 				{
@@ -224,7 +233,8 @@
 				{
 					"path": "encyclopedia-share",
 					"style": {
-						"navigationBarTitleText": "品牌介绍"
+						"navigationBarTitleText": "品牌介绍",
+						"enableShareTimeline": true
 					}
 				},
 				{
