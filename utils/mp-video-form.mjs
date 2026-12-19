@@ -1,6 +1,7 @@
-export const MP_VIDEO_MAX_MATERIALS = 5
+export const MP_VIDEO_MAX_MATERIALS = 8
 
 export const VIDEO_STATUS_LABELS = Object.freeze({
+  preparing: '准备中',
   queued: '排队中',
   running: '创作中',
   succeeded: '已完成',
@@ -8,9 +9,25 @@ export const VIDEO_STATUS_LABELS = Object.freeze({
   cancelled: '已取消'
 })
 
-export function videoStatusLabel(status) {
+export const TALKING_PREPARE_STAGE_LABELS = Object.freeze({
+  queued: '等待识图旁白…',
+  narration: '识图写旁白中…',
+  script: '生成分镜中…',
+  ready: '准备完成，排队出片…',
+  failed: '准备失败'
+})
+
+export function videoStatusLabel(status, job) {
   const key = String(status || '').toLowerCase()
+  if (key === 'preparing') {
+    const stage = String((job && job.prepare_stage) || '').toLowerCase()
+    return TALKING_PREPARE_STAGE_LABELS[stage] || VIDEO_STATUS_LABELS.preparing
+  }
   return VIDEO_STATUS_LABELS[key] || status || '-'
+}
+
+export function isTalkingJob(job) {
+  return Boolean(job && (job.kind === 'talking' || job.creation_mode === '口播视频'))
 }
 
 export function videoCoverStatus(job) {
@@ -129,12 +146,50 @@ export function aspectStyle(value) {
     : { width: `${Math.max(8, Math.round((longSide * width) / height))}px`, height: `${longSide}px` }
 }
 
+export function resolveVideoAudioMode(form) {
+  if (!form || !form.with_audio) return ''
+  const mode = String(form.audio_mode || '').trim().toLowerCase()
+  if (mode === 'auto') return 'auto'
+  if (form.audio_id) return 'library'
+  return mode === 'library' ? 'library' : ''
+}
+
+export function subtitleCharCount(text) {
+  return String(text || '').replace(/\s/g, '').length
+}
+
+export function subtitleSegmentLimit(duration, imageCount) {
+  const seconds = Number(duration)
+  const count = Math.max(1, Number(imageCount) || 1)
+  if (!Number.isFinite(seconds) || seconds <= 0) return 40
+  const slice = Math.max(1, Math.ceil(seconds / count))
+  return Math.min(40, Math.max(4, slice * 6))
+}
+
+export function subtitleSubmitError({ enabled, lines, images, duration }) {
+  if (!enabled) return ''
+  const list = images || []
+  if (!list.length) return '请先选择参考图，再填写字幕'
+  if (list.some((item) => String((item && item.id) || '').startsWith('local-'))) return '请等待图片上传完成'
+  const rows = list.map((_, index) => String((lines || [])[index] || '').trim())
+  if (rows.some((line) => !line)) return '请为每张参考图填写字幕'
+  const limit = subtitleSegmentLimit(duration, list.length)
+  for (const line of rows) {
+    const count = subtitleCharCount(line)
+    if (count < 2) return '每句字幕至少 2 个字'
+    if (count > limit) return `每句字幕不能超过 ${limit} 个字`
+  }
+  return ''
+}
+
 export function buildVideoCreatePayload({ form, images, modelId }) {
   const imageIds = (images || [])
     .map((item) => item.id)
     .filter((id) => id && !String(id).startsWith('local-'))
   const coverImageId =
     form.cover_image_id && imageIds.includes(form.cover_image_id) ? form.cover_image_id : imageIds[0] || ''
+  const withAudio = Boolean(form.with_audio)
+  const audioMode = resolveVideoAudioMode(form)
   return {
     model_id: modelId || '',
     prompt: String(form.prompt || '').trim(),
@@ -149,25 +204,43 @@ export function buildVideoCreatePayload({ form, images, modelId }) {
     aspect: form.aspect || null,
     clarity: form.clarity || null,
     count: '1',
-    with_audio: Boolean(form.with_audio),
-    audio_id: form.with_audio ? form.audio_id || null : null,
-    cover_title: String(form.cover_title || '').trim(),
-    cover_subtitle: String(form.cover_subtitle || '').trim(),
-    cover_image_id: coverImageId || null
+    with_audio: withAudio,
+    audio_mode: withAudio ? audioMode || null : null,
+    audio_id: withAudio && audioMode === 'library' ? form.audio_id || null : null,
+    cover_title: form.with_cover === false ? '' : String(form.cover_title || '').trim(),
+    cover_subtitle: form.with_cover === false ? '' : String(form.cover_subtitle || '').trim(),
+    cover_image_id: coverImageId || null,
+    with_cover: form.with_cover !== false,
+    subtitle_enabled: Boolean(form.subtitle_enabled),
+    subtitle_lines: form.subtitle_enabled
+      ? (images || [])
+          .map((item, index) => ({ item, line: String((form.subtitle_lines || [])[index] || '').trim() }))
+          .filter(({ item }) => item && item.id && !String(item.id).startsWith('local-'))
+          .map(({ line }) => line)
+      : [],
+    subtitle_text: form.subtitle_enabled
+      ? (images || [])
+          .map((item, index) => ({ item, line: String((form.subtitle_lines || [])[index] || '').trim() }))
+          .filter(({ item, line }) => item && item.id && !String(item.id).startsWith('local-') && line)
+          .map(({ line }) => line)
+          .join(' / ')
+      : ''
   }
 }
 
 export function canSubmitVideo({ form, images }) {
   const ready = (images || []).some((item) => item.id && !String(item.id).startsWith('local-'))
+  const audioMode = resolveVideoAudioMode(form)
+  const audioReady = !form.with_audio || audioMode === 'auto' || (audioMode === 'library' && form.audio_id)
+  const withCover = form.with_cover !== false
   return Boolean(
     ready &&
       String(form.prompt || '').trim() &&
-      String(form.cover_title || '').trim() &&
-      String(form.cover_subtitle || '').trim() &&
+      (!withCover || (String(form.cover_title || '').trim() && String(form.cover_subtitle || '').trim())) &&
       form.duration &&
       form.aspect &&
       form.clarity &&
-      (!form.with_audio || form.audio_id)
+      audioReady
   )
 }
 
@@ -233,7 +306,7 @@ export function formatVideoCreatedStamp(value) {
 
 export function formatVideoElapsed(job) {
   const status = String((job && job.status) || '').toLowerCase()
-  if (!status || status === 'queued' || status === 'running' || status === 'cancelled') return '--'
+  if (!status || status === 'preparing' || status === 'queued' || status === 'running' || status === 'cancelled') return '--'
   const start = Date.parse(job && job.created_at)
   const end = Date.parse(job && job.updated_at)
   if (!start || !end || end <= start) return '--'
@@ -261,6 +334,9 @@ export function buildVideoReuseDraft(job) {
     aspect: options.aspect || '',
     clarity: options.clarity || '',
     with_audio: Boolean(job && job.with_audio),
+    audio_mode:
+      (job && job.audio_mode) ||
+      (job && job.with_audio && !job.audio_id ? 'auto' : job && job.audio_id ? 'library' : ''),
     audio_id: (job && job.audio_id) || '',
     cover_title: cover.title || '',
     cover_subtitle: cover.subtitle || '',

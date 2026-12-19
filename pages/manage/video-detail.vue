@@ -8,14 +8,18 @@
           <text class="value" :class="statusClass">{{ statusText }}</text>
         </view>
         <view class="row">
+          <text class="label">类型</text>
+          <text class="value">{{ isTalking ? '口播视频' : '自由创作' }}</text>
+        </view>
+        <view class="row">
           <text class="label">任务编码</text>
           <text class="value">{{ job.id }}</text>
         </view>
-        <view class="row">
+        <view v-if="showsCover" class="row">
           <text class="label">封面标题</text>
           <text class="value">{{ coverTitle }}</text>
         </view>
-        <view class="row">
+        <view v-if="showsCover" class="row">
           <text class="label">封面副标题</text>
           <text class="value">{{ coverSubtitle }}</text>
         </view>
@@ -30,12 +34,25 @@
         <view v-if="job.error_message" class="error">{{ job.error_message }}</view>
       </view>
 
-      <view class="card">
+      <view v-if="isTalking" class="card">
+        <text class="section-title">旁白</text>
+        <text class="prompt">{{ narrationText }}</text>
+      </view>
+      <view v-if="isTalking" class="card">
+        <text class="section-title">分镜脚本</text>
+        <text class="prompt">{{ scriptText }}</text>
+      </view>
+      <view v-if="!isTalking" class="card">
         <text class="section-title">画面描述</text>
         <text class="prompt">{{ prompt }}</text>
       </view>
+      <view v-if="job.subtitle" class="card">
+        <text class="section-title">字幕</text>
+        <text v-if="!job.subtitle.enabled" class="prompt">未生成字幕</text>
+        <text v-else class="subtitle-line">{{ subtitlePreviewText }}</text>
+      </view>
 
-      <view class="card">
+      <view v-if="showsCover" class="card">
         <text class="section-title">封面</text>
         <view class="row">
           <text class="label">状态</text>
@@ -100,6 +117,7 @@ import { mpVideoApi } from '../../apis/mp'
 import { errorMessage, mediaUrl } from '../../utils/request'
 import { internalPageMixin } from '../../utils/internal-access'
 import {
+  isTalkingJob,
   isVideoCoverBusy,
   isVideoCoverReady,
   saveVideoReuseDraft,
@@ -123,13 +141,22 @@ export default {
   },
   computed: {
     statusText() {
-      return videoStatusLabel(this.job && this.job.status)
+      return videoStatusLabel(this.job && this.job.status, this.job)
     },
     statusClass() {
       const status = String((this.job && this.job.status) || '').toLowerCase()
       if (status === 'failed') return 'is-failed'
       if (status === 'succeeded') return 'is-ok'
       return 'is-busy'
+    },
+    isTalking() {
+      return isTalkingJob(this.job)
+    },
+    narrationText() {
+      return (this.job && this.job.narration) || '准备中…'
+    },
+    scriptText() {
+      return (this.job && this.job.script) || '准备中…'
     },
     coverTitle() {
       return (
@@ -147,6 +174,13 @@ export default {
     },
     prompt() {
       return (this.job && (this.job.prompt || (this.job.request && this.job.request.prompt))) || '-'
+    },
+    subtitlePreviewText() {
+      const subtitle = (this.job && this.job.subtitle) || {}
+      const lines = Array.isArray(subtitle.lines) ? subtitle.lines.map((line) => String(line || '').trim()).filter(Boolean) : []
+      if (lines.length) return lines.map((line, index) => `${index + 1}. ${line}`).join(' · ')
+      const text = String(subtitle.text || '').trim()
+      return text || '暂无'
     },
     specs() {
       const options = (this.job && (this.job.options || (this.job.request && this.job.request.options))) || {}
@@ -196,16 +230,23 @@ export default {
       if (status === 'failed') return '视频生成失败'
       if (status === 'cancelled') return '任务已取消'
       if (status === 'succeeded') return '暂无播放地址'
+      if (status === 'preparing') return this.statusText
       return '视频生成中，请稍候…'
     },
     canCancel() {
-      return String((this.job && this.job.status) || '').toLowerCase() === 'queued'
+      return ['queued', 'preparing'].includes(String((this.job && this.job.status) || '').toLowerCase())
     },
     canRetry() {
       return String((this.job && this.job.status) || '').toLowerCase() === 'failed'
     },
     canReuseParams() {
-      return String((this.job && this.job.status) || '').toLowerCase() === 'succeeded'
+      return !this.isTalking && String((this.job && this.job.status) || '').toLowerCase() === 'succeeded'
+    },
+    showsCover() {
+      const cover = (this.job && this.job.cover) || {}
+      if (cover.enabled === false) return false
+      const resultCover = this.job && this.job.result && this.job.result.cover
+      return Boolean(String(cover.title || '').trim() || resultCover)
     },
     canRetryCover() {
       const status = videoCoverStatus(this.job)
@@ -238,7 +279,8 @@ export default {
         const status = String((this.job && this.job.status) || '').toLowerCase()
         const coverStatus = String((this.job && this.job.result && this.job.result.cover && this.job.result.cover.status) || '')
         const busy =
-          ['queued', 'running'].includes(status) || ['queued', 'running', 'saving'].includes(coverStatus)
+          ['preparing', 'queued', 'running'].includes(status) ||
+          ['queued', 'running', 'saving'].includes(coverStatus)
         if (!busy) {
           this.stopPoll()
           return
@@ -323,8 +365,12 @@ export default {
       if (!this.canRetry || this.acting) return
       this.acting = true
       try {
-        const data = await mpVideoApi.regenerateJob(this.jobId)
-        const nextId = ((data.jobs || [])[0] || {}).id
+        const data = this.isTalking
+          ? await mpVideoApi.regenerateTalkingJob(this.jobId)
+          : await mpVideoApi.regenerateJob(this.jobId)
+        const nextId = this.isTalking
+          ? (data.job && data.job.id) || ''
+          : ((data.jobs || [])[0] || {}).id
         uni.showToast({ title: '已重新提交', icon: 'success' })
         if (nextId && nextId !== this.jobId) {
           this.jobId = nextId
@@ -411,6 +457,15 @@ export default {
   font-size: 13px;
   line-height: 20px;
   white-space: pre-wrap;
+}
+.subtitle-line {
+  display: block;
+  overflow: hidden;
+  color: #2b2422;
+  font-size: 13px;
+  line-height: 20px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .cover {
   width: 100%;

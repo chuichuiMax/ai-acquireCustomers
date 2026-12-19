@@ -229,7 +229,7 @@ export default {
       return url ? mediaUrl(url) : ''
     },
     videoStatus(item) {
-      return videoStatusLabel(item.status)
+      return videoStatusLabel(item.status, item)
     },
     videoStatusClass(item) {
       const status = this.statusKey(item)

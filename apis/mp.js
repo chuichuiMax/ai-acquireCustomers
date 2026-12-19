@@ -730,13 +730,23 @@ export const mpVideoApi = {
   catalog: () => request({ url: '/api/mp/video/catalog' }),
   quote: (data) => request({ url: '/api/mp/video/quote', method: 'POST', data }),
   createJobs: (data) => request({ url: '/api/mp/video/jobs', method: 'POST', data }),
-  listJobs: (status) =>
-    request({ url: `/api/mp/video/jobs${status ? `?status=${encodeURIComponent(status)}` : ''}` }),
+  createTalkingJob: (data) => request({ url: '/api/mp/video/talking/jobs', method: 'POST', data }),
+  listJobs: (status, kind) => {
+    const query = []
+    if (status) query.push(`status=${encodeURIComponent(status)}`)
+    if (kind) query.push(`kind=${encodeURIComponent(kind)}`)
+    return request({ url: `/api/mp/video/jobs${query.length ? `?${query.join('&')}` : ''}` })
+  },
   getJob: (jobId) => request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}` }),
   cancelJob: (jobId) =>
     request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/cancel`, method: 'POST' }),
   regenerateJob: (jobId) =>
     request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/regenerate`, method: 'POST' }),
+  regenerateTalkingJob: (jobId) =>
+    request({
+      url: `/api/mp/video/talking/jobs/${encodeURIComponent(jobId)}/regenerate`,
+      method: 'POST'
+    }),
   regenerateCover: (jobId) =>
     request({
       url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}/cover/regenerate`,
