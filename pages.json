@@ -20,20 +20,6 @@
 			}
 		},
 		{
-			"path": "pages/manage/manage",
-			"style": {
-				"navigationBarTitleText": "生产记录",
-				"enableShareTimeline": true
-			}
-		},
-		{
-			"path": "pages/manage/video-detail",
-			"style": {
-				"navigationBarTitleText": "视频详情",
-				"enableShareTimeline": true
-			}
-		},
-		{
 			"path": "pages/buildings/buildings",
 			"style": {
 				"navigationBarTitleText": "楼盘管理",
@@ -60,13 +46,6 @@
 				"navigationBarTitleText": "我的",
 				"enableShareTimeline": true
 			}
-		},
-		{
-			"path": "pages/home/home",
-			"style": {
-				"navigationBarTitleText": "首页",
-				"enableShareTimeline": true
-			}
 		}
 	],
 	"subPackages": [
@@ -83,6 +62,20 @@
 					"path": "result",
 					"style": {
 						"navigationBarTitleText": "生成结果"
+					}
+				},
+				{
+					"path": "manage",
+					"style": {
+						"navigationBarTitleText": "生产记录",
+						"enableShareTimeline": true
+					}
+				},
+				{
+					"path": "video-detail",
+					"style": {
+						"navigationBarTitleText": "视频详情",
+						"enableShareTimeline": true
 					}
 				}
 			]
@@ -269,7 +262,8 @@
 		"pages/mine/mine": {
 			"network": "all",
 			"packages": [
-				"subpages/mine"
+				"subpages/mine",
+				"subpages/generate"
 			]
 		}
 	},

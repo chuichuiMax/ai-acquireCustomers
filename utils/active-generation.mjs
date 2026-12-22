@@ -7,7 +7,8 @@ export const WORKSPACE_STAY_ROUTES = new Set([
   'pages/generate/generate',
   'subpages/generate/locked',
   'subpages/generate/result',
-  'pages/manage/manage',
+  'subpages/generate/manage',
+  'subpages/generate/video-detail',
   'pages/buildings/buildings',
   'subpages/buildings/detail',
   'subpages/buildings/news-create',
@@ -32,8 +33,7 @@ export const WORKSPACE_STAY_ROUTES = new Set([
   'subpages/mine/requirement-list',
   'subpages/mine/requirement-list-fill',
   'subpages/mine/works',
-  'subpages/mine/uploads',
-  'pages/home/home'
+  'subpages/mine/uploads'
 ])
 
 export function saveActiveGeneration(taskId, serviceEntry) {

@@ -49,7 +49,7 @@ test('unlock on generating page stays put instead of jumping to production', () 
     ''
   )
   assert.equal(resolveAllowedShowUrl('pages/generate/generate', { taskId: 'task-9' }), '')
-  assert.equal(resolveAllowedShowUrl('pages/manage/manage', null), '')
+  assert.equal(resolveAllowedShowUrl('subpages/generate/manage', null), '')
 })
 
 test('entry after process kill restores the generating page when a task is still active', () => {

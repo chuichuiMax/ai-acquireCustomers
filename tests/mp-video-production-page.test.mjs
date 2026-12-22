@@ -19,11 +19,11 @@ test('generate page tabs are 装修家居 and 视频生产, with review notes ap
 })
 
 test('production records page includes video filter and detail route', () => {
-  const manage = fs.readFileSync(path.join(root, 'pages/manage/manage.vue'), 'utf8')
+  const manage = fs.readFileSync(path.join(root, 'subpages/generate/manage.vue'), 'utf8')
   const pages = fs.readFileSync(path.join(root, 'pages.json'), 'utf8')
   assert.match(manage, /视频生产/)
   assert.match(manage, /mergeProductionRecords/)
-  assert.match(manage, /pages\/manage\/video-detail/)
+  assert.match(manage, /subpages\/generate\/video-detail/)
   assert.doesNotMatch(manage, /复用参数/)
   assert.match(manage, /下载视频/)
   assert.match(manage, /预览封面/)
@@ -33,14 +33,15 @@ test('production records page includes video filter and detail route', () => {
   assert.match(manage, /class="video-card-body" @click="openVideo\(item\)"/)
   assert.match(manage, /class="video-meta"/)
   assert.match(manage, /justify-content: space-between/)
-  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  const detail = fs.readFileSync(path.join(root, 'subpages/generate/video-detail.vue'), 'utf8')
   assert.match(detail, /复用参数/)
   assert.match(detail, /canReuseParams/)
   assert.match(detail, /v-if="canReuseParams"/)
   assert.match(detail, /reuseParams/)
   assert.match(detail, /saveVideoReuseDraft/)
   assert.match(manage, /class="spec-card"/)
-  assert.match(pages, /pages\/manage\/video-detail/)
+  assert.match(pages, /subpages\/generate\/video-detail/)
+  assert.doesNotMatch(pages, /pages\/manage\/video-detail/)
   assert.match(pages, /"navigationBarTitleText": "生产记录"/)
 })
 
@@ -57,7 +58,7 @@ test('mpVideoApi covers catalog jobs detail cancel regenerate', () => {
 
 test('video form keeps handwritten subtitles in a short summary and editor', () => {
   const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
-  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  const detail = fs.readFileSync(path.join(root, 'subpages/generate/video-detail.vue'), 'utf8')
   assert.match(source, /生成字幕/)
   assert.match(source, /填写字幕/)
   assert.match(source, /修改字幕/)
@@ -110,7 +111,7 @@ test('video form pins quote and submit above tab bar with red bold points', () =
 })
 
 test('video detail shows cover queue status even before cover image exists', () => {
-  const detail = fs.readFileSync(path.join(root, 'pages/manage/video-detail.vue'), 'utf8')
+  const detail = fs.readFileSync(path.join(root, 'subpages/generate/video-detail.vue'), 'utf8')
   const formUtil = fs.readFileSync(path.join(root, 'utils/mp-video-form.mjs'), 'utf8')
   assert.match(detail, /coverStatusText/)
   assert.match(detail, /coverBusy/)

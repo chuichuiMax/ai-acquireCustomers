@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { resolve } from 'node:path'
 
-const page = readFileSync(resolve(import.meta.dirname, '../pages/manage/manage.vue'), 'utf8')
+const page = readFileSync(resolve(import.meta.dirname, '../subpages/generate/manage.vue'), 'utf8')
 
 test('manage list drops strategy fields and shows title/body with ellipsis', () => {
   assert.doesNotMatch(page, /创作手法/)

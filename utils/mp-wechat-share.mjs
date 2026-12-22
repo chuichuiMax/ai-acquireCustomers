@@ -8,10 +8,9 @@ const ROUTE_TITLES = {
   'pages/buildings/buildings': '鸿扬AI获客 · 楼盘管理',
   'pages/materials/materials': '鸿扬AI获客 · 案例库',
   'pages/mine/mine': '鸿扬AI获客 · 我的',
-  'pages/manage/manage': '鸿扬AI获客 · 生产记录',
-  'pages/manage/video-detail': '鸿扬AI获客 · 视频详情',
-  'pages/cover/cover': '鸿扬AI获客 · 生成图片',
-  'pages/home/home': '鸿扬AI获客'
+  'subpages/generate/manage': '鸿扬AI获客 · 生产记录',
+  'subpages/generate/video-detail': '鸿扬AI获客 · 视频详情',
+  'pages/cover/cover': '鸿扬AI获客 · 生成图片'
 }
 
 export function mpShareTitleForRoute(route = '') {

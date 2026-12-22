@@ -40,6 +40,13 @@ test('tab bar entry pages stay in the main package', () => {
 })
 
 test('heavy secondary routes are moved into subPackages', () => {
+  assert.equal(paths.includes('subpages/generate/manage'), true)
+  assert.equal(paths.includes('subpages/generate/video-detail'), true)
+  assert.equal(
+    pagesJson.pages.some((page) => page.path === 'pages/manage/manage'),
+    false,
+    '生产记录应位于分包'
+  )
   assert.equal(
     paths.includes('subpages/buildings/detail'),
     true,
