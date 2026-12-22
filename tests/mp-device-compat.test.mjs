@@ -18,5 +18,7 @@ test('generate page does not use mix-blend-mode because WeChat WXSS rejects it',
   assert.doesNotMatch(page, /mix-blend-mode/)
   assert.match(page, /xhsCompositeCanvas/)
   assert.match(page, /drawCoverComposite/)
-  assert.match(page, /canvas-off/)
+  assert.match(page, /compositePreviewSrc/)
+  assert.match(page, /xhs-composite-canvas/)
+  assert.doesNotMatch(page, /class="xhs-preview-canvas"/)
 })
