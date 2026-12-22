@@ -79,7 +79,7 @@ export const BUILDING_SEED = [
     name: '洋湖天序',
     district: '岳麓区',
     address: '洋湖大道与连山路交汇处',
-    attr: '常规楼盘',
+    attr: '普通楼盘',
     company: '长沙洋湖店',
     creator: '李四',
     designUnits: 6,
@@ -269,12 +269,19 @@ export const SWEEP_LAYOUT_OPTIONS = [
   '其他'
 ]
 
+export const SWEEP_DECOR_DECORATED = 'X (已装修)'
+
 export const SWEEP_DECOR_OPTIONS = [
   '√ (已选鸿扬)',
   '跟进中（有资源）',
   '跟进中（无资源）',
-  'X (已装修)'
+  SWEEP_DECOR_DECORATED
 ]
+
+/** 仅「已装修」需选择竞品公司 */
+export function sweepDecorRequiresCompetitor(decorStatus) {
+  return String(decorStatus || '').trim() === SWEEP_DECOR_DECORATED
+}
 
 export const SWEEP_COMPETITOR_OPTIONS = ['点石', '名匠', '千思', '创意', '丽尔曼顿', '其他']
 
@@ -285,64 +292,56 @@ export const SWEEP_DEFAULT_SITUATION = {
   'X (已装修)': '竞品名称'
 }
 
-export const BUILDING_SWEEP_SEED = [
+export const BUILDING_SWEEP_BLOCK_SEED = [
   {
-    id: 201,
+    id: 'bsb-1',
     buildingId: 2,
     estate: '中海·寰宇未来',
-    layout: '3房2厅',
-    doorNo: '101',
-    customerName: '张总',
-    area: '120',
-    decorStatus: '√ (已选鸿扬)',
-    situation: '鸿扬',
-    competitor: '点石',
-    filler: '张三',
-    filledAt: '20261128 11:12'
+    buildingNo: '1栋',
+    unitNo: '1单元',
+    floorCount: 21,
+    unitsPerFloor: 4,
+    floorCountDisplay: '21楼层',
+    unitsPerFloorDisplay: '4',
+    remark: '5楼以下是商铺',
+    createdBy: '张三',
+    createdAt: '2026.12.22 15:34:48',
+    filledAt: '2026.12.22 15:34:48'
   },
   {
-    id: 202,
+    id: 'bsb-2',
     buildingId: 2,
     estate: '中海·寰宇未来',
-    layout: '4房2厅',
-    doorNo: '202',
-    customerName: '傅总',
-    area: '180',
-    decorStatus: '跟进中（有资源）',
-    situation: '未装修',
-    competitor: '名匠',
-    filler: '张三',
-    filledAt: '20261128 11:12'
+    buildingNo: '1栋',
+    unitNo: '2单元',
+    floorCount: 21,
+    unitsPerFloor: 4,
+    floorCountDisplay: '21楼层',
+    unitsPerFloorDisplay: '4',
+    remark: '5楼以下是商铺',
+    createdBy: '张三',
+    createdAt: '2026.12.22 15:34:48',
+    filledAt: '2026.12.22 15:34:48'
   },
   {
-    id: 1,
-    buildingId: 4,
-    estate: '洋湖天序',
-    layout: '1房1厅',
-    doorNo: '101',
-    customerName: '黄总',
-    area: '89',
-    decorStatus: '√ (已选鸿扬)',
-    situation: '鸿扬',
-    competitor: '点石',
-    filler: '张三',
-    filledAt: '2026.11.24 11:11:12'
-  },
-  {
-    id: 100,
-    buildingId: 0,
-    estate: '',
-    layout: '3房2厅',
-    doorNo: '—',
-    customerName: '—',
-    area: '—',
-    decorStatus: '跟进中（有资源）',
-    situation: '未装修',
-    competitor: '点石',
-    filler: '张三',
-    filledAt: '—'
+    id: 'bsb-3',
+    buildingId: 2,
+    estate: '中海·寰宇未来',
+    buildingNo: '1栋',
+    unitNo: '3单元',
+    floorCount: 21,
+    unitsPerFloor: 4,
+    floorCountDisplay: '21楼层',
+    unitsPerFloorDisplay: '4',
+    remark: '5楼以下是商铺',
+    createdBy: '张三',
+    createdAt: '2026.12.22 15:34:48',
+    filledAt: '2026.12.22 15:34:48'
   }
 ]
+
+/** 房源动态记录（无演示种子，由业务录入） */
+export const BUILDING_SWEEP_SEED = []
 
 /** 与 PC `PRODUCT_PLAN_SEED` 同源 */
 export const PRODUCT_PLAN_SEED = [

@@ -12,6 +12,8 @@ export const WORKSPACE_STAY_ROUTES = new Set([
   'subpages/buildings/detail',
   'subpages/buildings/news-create',
   'subpages/buildings/sweep-create',
+  'subpages/buildings/sweep-grid',
+  'subpages/buildings/sweep-block-create',
   'subpages/buildings/unit-gallery',
   'subpages/buildings/unit-folder',
   'subpages/buildings/construction-info',

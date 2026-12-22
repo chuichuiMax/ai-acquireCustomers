@@ -8,6 +8,27 @@ export function estatePhaseCounts(building = {}) {
   }
 }
 
+/** 楼盘总户数展示（与后端 estateHouseholdsDisplay 同源） */
+export function estateHouseholdDisplayPart(building = {}) {
+  const fromApi = String(building.estateHouseholdsDisplay || '').trim()
+  if (fromApi) return fromApi
+  const profile = building.detailProfile || building.detail_profile || {}
+  const text = String(profile.households || '').trim()
+  return text || '—'
+}
+
+export function businessHouseholdTotal(building = {}) {
+  const c = estatePhaseCounts(building)
+  return (c.设计 || 0) + (c.在建 || 0) + (c.竣工 || 0)
+}
+
+/** 施工信息页副标题，如 (楼盘总户数350/业务总户数16) */
+export function estateHouseholdSummaryText(building = {}) {
+  const estate = estateHouseholdDisplayPart(building)
+  const business = businessHouseholdTotal(building)
+  return `(楼盘总户数${estate}/业务总户数${business})`
+}
+
 export function maskEstatePhone(phone = '') {
   const digits = String(phone || '').replace(/\D/g, '')
   if (digits.length < 8) return digits || '—'

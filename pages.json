@@ -135,7 +135,20 @@
 				{
 					"path": "sweep-create",
 					"style": {
-						"navigationBarTitleText": "新增扫楼"
+						"navigationBarTitleText": "新增房源动态"
+					}
+				},
+				{
+					"path": "sweep-grid",
+					"style": {
+						"navigationBarTitleText": "房源动态"
+					}
+				},
+				{
+					"path": "sweep-block-create",
+					"style": {
+						"navigationBarTitleText": "新增楼栋",
+						"navigationStyle": "custom"
 					}
 				},
 				{

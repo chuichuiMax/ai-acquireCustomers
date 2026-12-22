@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  buildingListDeliveryTimeLine,
   buildingPhaseTotal,
   buildingProfile,
   filterBuildings,
@@ -45,10 +46,9 @@ test('unitsForBuilding uses PC岭南府 UUID户型 seed', () => {
   assert.equal(rows[0].title, '望山II')
 })
 
-test('sweepsForBuilding returns 中海·寰宇未来 demo rows', () => {
+test('sweepsForBuilding has no demo seed rows', () => {
   const rows = sweepsForBuilding({ id: 2, name: '中海·寰宇未来' })
-  assert.equal(rows.length, 2)
-  assert.equal(rows[0].customerName, '张总')
+  assert.equal(rows.length, 0)
 })
 
 test('wiki files seed matches PC (6 enterprise docs)', () => {
@@ -113,4 +113,24 @@ test('buildingProfile reads opening and delivery from detailProfile', () => {
   assert.equal(profile.deliveryTime, '2026年12月交房')
   assert.equal(profile.landArea, '33000㎡')
   assert.equal(buildingProfile({}).openingTime, '暂无资料')
+})
+
+test('buildingListDeliveryTimeLine formats detailProfile and dates', () => {
+  assert.equal(
+    buildingListDeliveryTimeLine({
+      detailProfile: { deliveryTime: '2026年12月交房' }
+    }),
+    '（交房时间：2026年12月交房）'
+  )
+  assert.equal(
+    buildingListDeliveryTimeLine({ detailProfile: { deliveryTime: '2020-01-01' } }),
+    '（交房时间：2020年1月1日）'
+  )
+  assert.equal(
+    buildingListDeliveryTimeLine({
+      detailProfile: { deliveryTime: '2#3#4#5#6#预计2025年年底交房' }
+    }),
+    '（交房时间：2025年年底交房）'
+  )
+  assert.equal(buildingListDeliveryTimeLine({}), '')
 })

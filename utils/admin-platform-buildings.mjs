@@ -1,5 +1,6 @@
 import { buildingIdOf, sameBuildingId } from './admin-platform-building-match.mjs'
 import { BUILDING_MASTER_PLANS, BUILDING_PROFILE_DEFAULT, BUILDING_UNIT_SEED } from './admin-platform-seed.mjs'
+import { albumTabsFromPhotoAlbum, masterPlanUrlFromBuilding } from './building-photo-album.mjs'
 
 /** 湖南省 14 个地级行政区（楼盘列表「所属区域」筛选） */
 export const HUNAN_PREFECTURE_CITIES = Object.freeze([
@@ -22,7 +23,7 @@ export const HUNAN_PREFECTURE_CITIES = Object.freeze([
 const HUNAN_CITY_SET = new Set(HUNAN_PREFECTURE_CITIES)
 
 export const BUILDING_REGION_OPTIONS = ['', ...HUNAN_PREFECTURE_CITIES]
-export const BUILDING_ATTR_OPTIONS = ['', '重点楼盘', '常规楼盘']
+export const BUILDING_ATTR_OPTIONS = ['', '重点楼盘', '普通楼盘', '现盘', '期盘']
 export const BUILDING_TYPE_OPTIONS = ['', '毛坯', '精装']
 
 export function filterBuildings(list, { keyword = '', region = '', district = '', attr = '', type = '' } = {}) {
@@ -52,6 +53,25 @@ export function buildingLocationLine(row = {}) {
   return parts.join(' / ')
 }
 
+/** 列表卡片：建面 / 居室，不含区县（区县与地址合并展示） */
+export function buildingSpecLine(row = {}) {
+  const parts = [row.areaRange, row.layout].filter(Boolean)
+  return parts.join(' / ')
+}
+
+/** 列表卡片：区县紧贴地址，如「开福区福元路和开福大道交汇处」 */
+export function buildingDistrictAddressLine(row = {}) {
+  const district = String(row.district || '').trim()
+  let addr = String(row.address || '').trim()
+  if (!district && !addr) return ''
+  if (!addr) return district
+  if (!district) return addr
+  if (addr.startsWith(district)) return addr
+  const districtBare = district.replace(/(区|县|市)$/u, '')
+  if (districtBare && addr.startsWith(districtBare)) return addr
+  return `${district}${addr}`
+}
+
 /** 详情页顶栏副标题，与楼盘详情原型一致 */
 export function buildingHeroSubtitle(row = {}) {
   const district = String(row.district || '').replace(/区$/, '') || row.district || ''
@@ -61,7 +81,9 @@ export function buildingHeroSubtitle(row = {}) {
 
 export function buildingTagList(row = {}) {
   const tags = [row.city || '长沙']
-  if (row.handover) tags.push(row.handover)
+  const deliveryLine = buildingListDeliveryTimeLine(row)
+  const handover = String(row.handover || '').trim()
+  if (handover && (!deliveryLine || !deliveryLine.includes(handover))) tags.push(handover)
   if (row.type) tags.push(row.type)
   if (row.attr) tags.push(row.attr)
   return tags
@@ -69,6 +91,56 @@ export function buildingTagList(row = {}) {
 
 export function buildingSecondaryTags(row = {}) {
   return buildingTagList(row).slice(1)
+}
+
+function buildingDetailProfileExtra(row = {}) {
+  const raw = row.detailProfile ?? row.detail_profile
+  return raw && typeof raw === 'object' ? raw : {}
+}
+
+function rawBuildingDeliveryTime(row = {}) {
+  const extra = buildingDetailProfileExtra(row)
+  const fromProfile = String(extra.deliveryTime || '').trim()
+  if (fromProfile) return fromProfile
+  const plan =
+    extra.managerBusinessPlan2026 && typeof extra.managerBusinessPlan2026 === 'object'
+      ? extra.managerBusinessPlan2026
+      : {}
+  const fromPlan = String(plan.deliveryTime || '').trim()
+  if (fromPlan) return fromPlan
+  return String(row.handover || '').trim()
+}
+
+/** 列表交房文案：去掉楼栋号等前缀，只保留从首个 20XX年 起的内容 */
+function trimDeliveryTimeFromYear(raw) {
+  const s = String(raw || '').trim()
+  if (!s) return ''
+  const yearCn = s.search(/20\d{2}年/u)
+  if (yearCn >= 0) return s.slice(yearCn).trim()
+  const yearNum = s.search(/20\d{2}/u)
+  if (yearNum >= 0) return s.slice(yearNum).trim()
+  return s
+}
+
+function formatDeliveryTimeForList(raw) {
+  const s = trimDeliveryTimeFromYear(raw)
+  if (!s) return ''
+  const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
+  if (iso) {
+    return `${iso[1]}年${Number(iso[2])}月${Number(iso[3])}日`
+  }
+  const compact = s.match(/^(\d{4})(\d{2})(\d{2})\b/)
+  if (compact) {
+    return `${compact[1]}年${Number(compact[2])}月${Number(compact[3])}日`
+  }
+  return s
+}
+
+/** 楼盘列表卡片一行：`（交房时间：2020年1月1日）`，无资料时返回空字符串 */
+export function buildingListDeliveryTimeLine(row = {}) {
+  const value = formatDeliveryTimeForList(rawBuildingDeliveryTime(row))
+  if (!value || value === '暂无资料') return ''
+  return `（交房时间：${value}）`
 }
 
 function detailProfileText(extra, key, fallback = '暂无资料') {
@@ -190,18 +262,40 @@ export function resolveAdminPublicAsset(path, baseUrl = '') {
 /** 楼盘相册 · 总平面演示图（与 PC 占位一致，可换楼盘级配置） */
 export const BUILDING_ALBUM_MASTER_PLAN_DEFAULT = '/subpages/buildings/static/master-plan-demo.png'
 
-export const BUILDING_ALBUM_SUB_TABS = ['总平面', '户型图']
+/** @deprecated 请用 albumTabsFromPhotoAlbum(photoAlbum) */
+export const BUILDING_ALBUM_SUB_TABS = albumTabsFromPhotoAlbum(null)
 
 export function buildingMasterPlanSrc(row = {}, baseUrl = '') {
   const id = String(row.id ?? '')
   const fromSeed = BUILDING_MASTER_PLANS[id]
-  const custom = String(row.albumMasterPlan || row.masterPlanUrl || fromSeed || '').trim()
+  const fromAlbum = String(masterPlanUrlFromBuilding(row) || '').trim()
+  const custom = String(fromAlbum || row.albumMasterPlan || row.masterPlanUrl || fromSeed || '').trim()
   const resolved = custom ? resolveAdminPublicAsset(custom, baseUrl) : ''
   return resolved || BUILDING_ALBUM_MASTER_PLAN_DEFAULT
 }
 
 export function unitImageSrc(unit = {}, baseUrl = '') {
   return resolveAdminPublicAsset(unit.image, baseUrl)
+}
+
+const GENERIC_UNIT_CARD_TITLES = new Set(['户型', '户型图'])
+
+/** 户型列表卡片主标题，如「建面30平户型」 */
+export function unitCardTitle(unit = {}) {
+  const areaRaw = String(unit.area || '').trim()
+  const match = areaRaw.match(/([\d.]+)/)
+  if (match) {
+    const n = parseFloat(match[1])
+    if (Number.isFinite(n) && n > 0) {
+      const flat = Number.isInteger(n) ? String(n) : String(n).replace(/\.0+$/, '')
+      return `建面${flat}平户型`
+    }
+  }
+  const layout = String(unit.layout || '').trim()
+  if (layout && !GENERIC_UNIT_CARD_TITLES.has(layout)) return layout
+  const title = String(unit.title || '').trim()
+  if (title && !GENERIC_UNIT_CARD_TITLES.has(title)) return title
+  return '户型'
 }
 
 export function unitFilterCounts(units) {

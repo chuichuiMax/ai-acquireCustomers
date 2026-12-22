@@ -9,9 +9,19 @@ import {
 } from './admin-platform-store.mjs'
 import { mediaUrl, publicMediaUrl } from './request.js'
 
-export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图']
+export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图', '毛坯漫游', '效果漫游']
 
-export const UNIT_GALLERY_FOLDER_TABS = [...UNIT_GALLERY_MATERIAL_TABS, '链接']
+export const UNIT_GALLERY_FOLDER_TABS = [...UNIT_GALLERY_MATERIAL_TABS]
+
+export function unitGalleryMaterialNeedsSpace(materialType) {
+  const tab = String(materialType || '').trim()
+  return tab === '毛坯图' || tab === '效果图'
+}
+
+export function unitGalleryIsRoamingMaterial(materialType) {
+  const tab = String(materialType || '').trim()
+  return tab === '毛坯漫游' || tab === '效果漫游'
+}
 
 /** 与 PC `BuildingUnitFolderView` 空间选项一致 */
 export const UNIT_GALLERY_SPACES = [
@@ -117,7 +127,66 @@ export function isUnitGalleryImageItem(item) {
   return normalizeUnitGalleryMediaType(item) === 'image'
 }
 
-/** PC `displayName(fileName, room)` */
+export function parseUnitGallerySpaceSequence(name, space) {
+  const label = String(name || '').trim()
+  const room = String(space || '').trim()
+  if (!room || !label.startsWith(room)) return 0
+  const suffix = label.slice(room.length)
+  const matched = /^(\d+)$/.exec(suffix)
+  return matched ? Number(matched[1]) : 0
+}
+
+export function maxUnitGallerySpaceSequence(rows, space, materialType) {
+  const room = String(space || '').trim()
+  const type = String(materialType || '').trim()
+  if (!room || !type) return 0
+  let max = 0
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (String(row.materialType || '').trim() !== type) continue
+    const rowSpace = String(row.space || '').trim()
+    if (rowSpace && rowSpace !== room) continue
+    max = Math.max(max, parseUnitGallerySpaceSequence(row.name, room))
+  }
+  return max
+}
+
+function unitGalleryFileNamePrefix(materialType) {
+  const type = String(materialType || '').trim()
+  if (type === '平面图') return '平面'
+  return type || '素材'
+}
+
+function maxUnitGalleryTypeSequence(rows, materialType) {
+  const type = String(materialType || '').trim()
+  if (!type) return 0
+  const prefix = unitGalleryFileNamePrefix(type)
+  let max = 0
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (String(row.materialType || '').trim() !== type) continue
+    const label = String(row.name || '').trim()
+    for (const head of [prefix, type]) {
+      const matched = new RegExp(`^${head}(\\d+)$`).exec(label)
+      if (matched) max = Math.max(max, Number(matched[1]))
+    }
+  }
+  return max
+}
+
+/** 毛坯/效果图：同空间「客厅1」…；平面图等无空间类型：「平面1」… */
+export function nextUnitGallerySpaceFileNames({ space, materialType, existingRows, count }) {
+  const total = Math.max(1, Number(count) || 1)
+  const room = String(space || '').trim()
+  const type = String(materialType || '').trim()
+  if (!room || !unitGalleryMaterialNeedsSpace(materialType)) {
+    const prefix = unitGalleryFileNamePrefix(type)
+    const start = maxUnitGalleryTypeSequence(existingRows, type)
+    return Array.from({ length: total }, (_, i) => `${prefix}${start + i + 1}`)
+  }
+  const start = maxUnitGallerySpaceSequence(existingRows, room, type)
+  return Array.from({ length: total }, (_, i) => `${room}${start + i + 1}`)
+}
+
+/** PC `displayName(fileName, room)` — 旧逻辑，新上传请用 `nextUnitGallerySpaceFileNames` */
 export function unitGalleryImageName(fileName, space) {
   const base = String(fileName || '图片').replace(/\.[^.]+$/, '') || '图片'
   const room = String(space || '').trim()
@@ -300,11 +369,24 @@ export function normalizeUnitGalleryLinkUrl(url) {
   return `https://${raw.replace(/^\/+/, '')}`
 }
 
-export function filterUnitGalleryFolders(folders, keyword) {
+export function filterUnitGalleryFolders(folders, keyword, building = {}) {
   const rows = Array.isArray(folders) ? folders : []
   const q = String(keyword || '').trim().toLowerCase()
   if (!q) return rows
-  return rows.filter((row) => [row.name, row.remark].join(' ').toLowerCase().includes(q))
+  return rows.filter((row) =>
+    [
+      row.name,
+      row.remark,
+      row.buildingNo,
+      row.roomNo,
+      row.area,
+      formatUnitFolderLabel(row),
+      formatUnitGalleryAddressLine(building, row)
+    ]
+      .join(' ')
+      .toLowerCase()
+      .includes(q)
+  )
 }
 
 /** 勾选户型图 → `mpEncyclopediaApi.createShare` 请求体（与 PC `shareSelected` 一致） */

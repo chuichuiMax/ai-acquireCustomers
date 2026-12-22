@@ -7,6 +7,15 @@
       </view>
 
       <view class="field">
+        <text class="label required">动态类型</text>
+        <picker mode="selector" :range="newsTypeOptions" :value="newsTypeIndex" @change="onNewsTypeChange">
+          <view class="picker-value" :class="{ placeholder: !newsType }">
+            {{ newsType || '请选择动态类型' }}
+          </view>
+        </picker>
+      </view>
+
+      <view class="field">
         <text class="label required">上传（图片/视频）</text>
         <view class="upload-row">
           <view
@@ -39,11 +48,11 @@
       </view>
 
       <view class="field">
-        <text class="label">楼盘信息</text>
+        <text class="label">动态描述</text>
         <textarea
           class="textarea"
           v-model="content"
-          placeholder="请输入楼盘动态信息"
+          placeholder="请输入动态描述"
           maxlength="500"
           :auto-height="true"
         />
@@ -92,6 +101,7 @@ import {
   normalizeEstateBuildingRow
 } from '../../utils/estate-buildings.mjs'
 import { markCaseSystemReturn, openCaseSystemPage } from '../../utils/share-entry.mjs'
+import { BUILDING_NEWS_TYPES } from '../../utils/building-news-types.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -101,12 +111,18 @@ export default {
       building: null,
       employee: {},
       content: '',
+      newsType: '',
+      newsTypeOptions: BUILDING_NEWS_TYPES,
       mediaSlots: [],
       submitting: false,
       pickingMedia: false
     }
   },
   computed: {
+    newsTypeIndex() {
+      const i = BUILDING_NEWS_TYPES.indexOf(this.newsType)
+      return i >= 0 ? i : 0
+    },
     filledCount() {
       return this.mediaSlots.length
     },
@@ -149,6 +165,10 @@ export default {
     markCaseSystemReturn(this)
   },
   methods: {
+    onNewsTypeChange(event) {
+      const index = Number(event.detail && event.detail.value)
+      this.newsType = BUILDING_NEWS_TYPES[index] || ''
+    },
     pickMedia() {
       if (this.pickingMedia || this.submitting) return
       const onPickFail = () => {
@@ -214,8 +234,12 @@ export default {
     async onSubmit() {
       const text = String(this.content || '').trim()
       const picked = [...this.mediaSlots]
+      if (!String(this.newsType || '').trim()) {
+        uni.showToast({ title: '请选择动态类型', icon: 'none' })
+        return
+      }
       if (!picked.length && !text) {
-        uni.showToast({ title: '请上传图片/视频或填写楼盘信息', icon: 'none' })
+        uni.showToast({ title: '请上传图片/视频或填写动态描述', icon: 'none' })
         return
       }
       if (this.submitting) return
@@ -237,6 +261,7 @@ export default {
             author,
             publishedAt: formatNewsPublishedAt(new Date()),
             content: text,
+            newsType: this.newsType,
             state: '已发布',
             hasMedia: mediaPreviews.length > 0
           },
@@ -308,6 +333,17 @@ export default {
   font-size: 16px;
   font-weight: 600;
   color: #222;
+}
+.picker-value {
+  font-size: 15px;
+  color: #222;
+  padding: 10px 12px;
+  background: #f7f4f2;
+  border-radius: 8px;
+}
+.picker-value.placeholder {
+  color: #aaa;
+  font-weight: 400;
 }
 .upload-row {
   display: flex;
