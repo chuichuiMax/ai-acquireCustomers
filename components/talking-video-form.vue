@@ -447,7 +447,9 @@ export default {
         } else {
           uni.showToast({ title: '已开始自动准备', icon: 'none' })
         }
-        uni.navigateTo({ url: `/pages/manage/video-detail?job_id=${encodeURIComponent(jobId)}` })
+        uni.navigateTo({
+          url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(jobId)}`
+        })
       } catch (error) {
         uni.showToast({ title: errorMessage(error) || '提交失败', icon: 'none' })
       } finally {

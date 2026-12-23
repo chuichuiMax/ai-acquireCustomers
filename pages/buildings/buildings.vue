@@ -9,17 +9,22 @@
         @confirm="resetAndLoad"
       />
     </view>
-    <view class="filters">
-      <view class="filter-pill" @click="openRegionSheet">{{ region || '所属区域' }} ▾</view>
-      <view
-        class="filter-pill"
-        :class="{ 'filter-pill--muted': !region }"
-        @click="openDistrictSheet"
-      >{{ district || '所属区县' }} ▾</view>
-      <picker mode="selector" :range="typeLabels" @change="onTypeChange">
-        <view class="filter-pill">{{ type || '楼盘类型' }} ▾</view>
-      </picker>
-    </view>
+    <scroll-view scroll-x class="filters" :show-scrollbar="false" :enable-flex="true">
+      <view class="filters-row">
+        <view class="filter-pill" @tap.stop="openRegionSheet">{{ regionLabel }} ▾</view>
+        <view
+          class="filter-pill"
+          :class="{ 'filter-pill--muted': !region }"
+          @tap.stop="openDistrictSheet"
+        >{{ districtLabel }} ▾</view>
+        <picker mode="selector" :range="typeLabels" @change="onTypeChange">
+          <view class="filter-pill filter-pill--pick">{{ typeLabel }} ▾</view>
+        </picker>
+        <picker mode="selector" :range="attrLabels" @change="onAttrChange">
+          <view class="filter-pill filter-pill--pick">{{ attrLabel }} ▾</view>
+        </picker>
+      </view>
+    </scroll-view>
     <view class="list-meta">
       <text>{{ regionSummary }} · 共 {{ total || items.length }} 个楼盘</text>
     </view>
@@ -46,10 +51,19 @@
           <view class="top-main">
             <view class="title-row">
               <text class="name">{{ item.name }}</text>
-              <text class="kind-pill">{{ item.propertyKind || '住宅' }}</text>
             </view>
-            <text class="loc">{{ buildingLocationLine(item) }}</text>
-            <text class="addr">📍 {{ item.address }}</text>
+            <text
+              v-if="item.estateManagerName"
+              class="manager-pill manager-pill--below"
+              @click.stop="showEstateManagerPhone(item)"
+            >楼盘经理：{{ item.estateManagerName }}</text>
+            <text v-if="buildingSpecLine(item)" class="loc">{{ buildingSpecLine(item) }}</text>
+            <text v-if="buildingDistrictAddressLine(item)" class="addr">
+              📍 {{ buildingDistrictAddressLine(item) }}
+            </text>
+            <text v-if="buildingListDeliveryTimeLine(item)" class="delivery">
+              {{ buildingListDeliveryTimeLine(item) }}
+            </text>
           </view>
         </view>
 
@@ -142,12 +156,15 @@
 import TabBar from '../../components/tab-bar.vue'
 import { internalPageMixin } from '../../utils/internal-access'
 import {
+  BUILDING_ATTR_OPTIONS,
   BUILDING_REGION_OPTIONS,
   HUNAN_PREFECTURE_CITIES,
   BUILDING_TYPE_OPTIONS,
-  buildingLocationLine,
+  buildingDistrictAddressLine,
+  buildingListDeliveryTimeLine,
   buildingPhaseTotal,
-  buildingSecondaryTags
+  buildingSecondaryTags,
+  buildingSpecLine
 } from '../../utils/admin-platform-buildings.mjs'
 import { buildingDistrictFilterOptions } from '../../utils/hunan-region-tree.mjs'
 import { saveBuildings } from '../../utils/admin-platform-store.mjs'
@@ -158,6 +175,7 @@ import {
   fetchEstateBuildingPage,
   mergeEstateBuildings
 } from '../../utils/estate-buildings.mjs'
+import { showEstateManagerPhone } from '../../utils/estate-manager-contact.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -170,6 +188,7 @@ export default {
       region: '',
       district: '',
       type: '',
+      attr: '',
       items: [],
       page: 1,
       total: 0,
@@ -178,8 +197,10 @@ export default {
       districtOpen: false,
       regionChoices: BUILDING_REGION_OPTIONS,
       typeOptions: BUILDING_TYPE_OPTIONS,
+      attrOptions: BUILDING_ATTR_OPTIONS,
       hunanCityCount: HUNAN_PREFECTURE_CITIES.length,
       typeLabels: ['全部类型', ...BUILDING_TYPE_OPTIONS.filter(Boolean)],
+      attrLabels: ['全部属性', ...BUILDING_ATTR_OPTIONS.filter(Boolean)],
       loading: false,
       loadingMore: false,
       loadError: '',
@@ -201,6 +222,18 @@ export default {
       if (!this.region) return '请先选择所属区域'
       const n = Math.max(0, this.districtChoices.length - 1)
       return `${this.region} · ${n} 个区县 · 上下滚动选择`
+    },
+    regionLabel() {
+      return this.region || '所属区域'
+    },
+    districtLabel() {
+      return this.district || '所属区县'
+    },
+    typeLabel() {
+      return this.type || '楼盘类型'
+    },
+    attrLabel() {
+      return this.attr || '楼盘属性'
     }
   },
   watch: {
@@ -231,6 +264,7 @@ export default {
     clearTimeout(this._kwTimer)
   },
   methods: {
+    showEstateManagerPhone,
     listQuery() {
       const query = {}
       const kw = String(this.keyword || '').trim()
@@ -238,6 +272,7 @@ export default {
       if (this.region) query.city = this.region
       if (this.district) query.district = this.district
       if (this.type) query.type = this.type
+      if (this.attr) query.attr = this.attr
       return query
     },
     async resetAndLoad() {
@@ -287,7 +322,9 @@ export default {
         this.loadingMore = false
       }
     },
-    buildingLocationLine,
+    buildingSpecLine,
+    buildingDistrictAddressLine,
+    buildingListDeliveryTimeLine,
     secondaryTags: buildingSecondaryTags,
     phaseFlex(row) {
       const { design, building, done, total } = buildingPhaseTotal(row)
@@ -343,6 +380,11 @@ export default {
       this.type = index <= 0 ? '' : this.typeOptions[index] || ''
       this.resetAndLoad()
     },
+    onAttrChange(event) {
+      const index = Number(event.detail.value)
+      this.attr = index <= 0 ? '' : this.attrOptions[index] || ''
+      this.resetAndLoad()
+    },
     cacheBuildingRow(item) {
       if (!item || item.id == null) return
       try {
@@ -389,13 +431,29 @@ export default {
   margin-bottom: 8px;
   padding: 0 2px;
 }
-.filters { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+.filters {
+  width: 100%;
+  margin-bottom: 10px;
+  white-space: nowrap;
+}
+.filters-row {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 0 2px;
+}
 .filter-pill {
-  font-size: 13px;
+  flex-shrink: 0;
+  font-size: 12px;
   color: #555;
   background: #fff;
   border-radius: 6px;
-  padding: 8px 10px;
+  padding: 7px 8px;
+  line-height: 1.3;
+}
+.filter-pill--pick {
+  display: inline-block;
 }
 .filter-pill--muted {
   color: #aaa;
@@ -443,23 +501,31 @@ export default {
 .top-main { flex: 1; min-width: 0; }
 .title-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.manager-pill {
+  font-size: 11px;
+  color: #be2d22;
+  background: #fff5f4;
+  border: 1px solid #f5c4c0;
+  border-radius: 12px;
+  padding: 2px 8px;
+  line-height: 1.4;
+}
+.manager-pill--below {
+  display: inline-block;
+  margin-top: 4px;
+  max-width: 100%;
 }
 .name {
   font-size: 17px;
   font-weight: 700;
+  flex: 1;
+  min-width: 0;
   color: #1a1a1a;
   line-height: 1.3;
-}
-.kind-pill {
-  font-size: 11px;
-  color: #555;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 1px 6px;
-  line-height: 1.5;
 }
 .loc {
   display: block;
@@ -473,6 +539,13 @@ export default {
   margin-top: 4px;
   font-size: 12px;
   color: #999;
+  line-height: 1.45;
+}
+.delivery {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #888;
   line-height: 1.45;
 }
 .tag-row {

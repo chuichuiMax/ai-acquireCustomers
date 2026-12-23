@@ -1,28 +1,11 @@
-import { isFallbackBuildingId, rowMatchesBuilding, sameBuildingId } from './admin-platform-building-match.mjs'
+import { rowMatchesBuilding } from './admin-platform-building-match.mjs'
 import { SWEEP_DEFAULT_SITUATION } from './admin-platform-seed.mjs'
+import { findSweepForGridCell } from './building-sweep-grid.mjs'
 import { loadBuildingSweeps, saveBuildingSweeps } from './admin-platform-store.mjs'
 
 /** 与 PC `adminPlatformStore.sweepsForBuilding` 一致 */
 export function sweepsForBuilding(building = {}) {
-  const all = loadBuildingSweeps()
-  const id = building.id
-  const name = String(building.name || '').trim()
-  const matched = all.filter(
-    (row) => row.buildingId === id || sameBuildingId(row.buildingId, id) || (name && row.estate === name)
-  )
-  if (matched.length) {
-    return matched.filter((row) => !isFallbackBuildingId(row.buildingId) || row.estate === name)
-  }
-  return all
-    .filter((row) => isFallbackBuildingId(row.buildingId))
-    .map((row) => ({
-      ...row,
-      buildingId: id,
-      estate: name,
-      doorNo: row.doorNo === '—' ? '' : row.doorNo,
-      customerName: row.customerName === '—' ? '' : row.customerName
-    }))
-    .filter((row) => row.customerName && row.doorNo)
+  return loadBuildingSweeps().filter((row) => rowMatchesBuilding(row, building))
 }
 export function nextSweepId(rows) {
   return (Array.isArray(rows) ? rows : []).reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1
@@ -82,11 +65,25 @@ export function appendBuildingSweep(building, entry) {
     situation: entry.situation,
     competitor: entry.competitor,
     filler: entry.filler,
-    filledAt: entry.filledAt || formatSweepFilledAt()
+    filledAt: entry.filledAt || formatSweepFilledAt(),
+    blockId: entry.blockId,
+    floor: entry.floor,
+    slot: entry.slot
   }
   const next = [row, ...current]
   const saved = saveSweepsForBuilding(building, next)
   return { row, saved }
+}
+
+export function upsertBuildingSweep(building, entry, { sweepId, blockId, floor, slot } = {}) {
+  const grid = blockId != null && floor != null && slot != null ? { blockId, floor, slot } : {}
+  const payload = { ...entry, ...grid }
+  if (sweepId) return updateBuildingSweep(building, sweepId, payload)
+  const existing = grid.blockId
+    ? findSweepForGridCell(sweepsForBuilding(building), grid.blockId, grid.floor, grid.slot)
+    : null
+  if (existing) return updateBuildingSweep(building, existing.id, payload)
+  return appendBuildingSweep(building, payload)
 }
 
 export function updateBuildingSweep(building, sweepId, patch) {

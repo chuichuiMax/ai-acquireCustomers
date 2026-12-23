@@ -102,7 +102,7 @@ export default {
       uni.navigateTo({ url: '/subpages/mine/requirement-list' })
     },
     openRecords() {
-      uni.navigateTo({ url: '/pages/manage/manage' })
+      uni.navigateTo({ url: '/subpages/generate/manage' })
     },
     openEncyclopedia() {
       uni.navigateTo({ url: '/subpages/mine/encyclopedia' })

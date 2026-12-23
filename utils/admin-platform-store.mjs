@@ -17,6 +17,7 @@ import {
   BUILDING_NEWS_SEED,
   BUILDING_SEED,
   BUILDING_SWEEP_SEED,
+  BUILDING_SWEEP_BLOCK_SEED,
   PRODUCT_PLAN_SEED,
   UNIT_GALLERY_IMAGE_SEED,
   UNIT_GALLERY_SEED,
@@ -221,6 +222,14 @@ export function saveBuildingSweeps(rows) {
   return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweeps, rows)
 }
 
+export function loadBuildingSweepBlocks() {
+  return readJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, BUILDING_SWEEP_BLOCK_SEED)
+}
+
+export function saveBuildingSweepBlocks(rows) {
+  return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, rows)
+}
+
 export function loadUnitGalleries() {
   return readJson(ADMIN_PLATFORM_STORAGE_KEYS.unitGalleries, UNIT_GALLERY_SEED)
 }
@@ -262,6 +271,7 @@ export function savePlatformSettings(patch = {}) {
 export function publishBuildingNews(entry, mediaPreviews) {
   const stored = loadBuildingNews()
   const id = entry.id || nextBuildingNewsId(stored)
+  const newsType = String(entry.newsType || '').trim()
   const row = {
     id,
     buildingId: entry.buildingId,
@@ -271,6 +281,7 @@ export function publishBuildingNews(entry, mediaPreviews) {
     state: entry.state || '已发布',
     hasMedia: Boolean((mediaPreviews && mediaPreviews.length) || entry.hasMedia)
   }
+  if (newsType) row.newsType = newsType
   const persistRows = [row, ...stored.filter((item) => Number(item.buildingId) !== 0)].slice(0, 40)
   const saved = saveBuildingNews(persistRows)
   const mediaSaved = mediaPreviews && mediaPreviews.length ? persistNewsMedia(id, mediaPreviews) : false

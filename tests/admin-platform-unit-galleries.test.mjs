@@ -4,6 +4,11 @@ import test from 'node:test'
 import {
   buildUnitGallerySharePayload,
   formatUnitFolderLabel,
+  formatUnitGalleryAddressLine,
+  UNIT_GALLERY_FOLDER_TABS,
+  nextUnitGallerySpaceFileNames,
+  parseUnitGallerySpaceSequence,
+  unitGalleryMaterialNeedsSpace,
   unitGalleriesForBuilding,
   unitGalleryImageName,
   unitImageFileLabel,
@@ -41,6 +46,61 @@ test('unitGalleriesForBuilding hides folders that belong to another unit', () =>
 
 test('formatUnitFolderLabel normalizes dash to middle dot', () => {
   assert.equal(formatUnitFolderLabel({ name: '1栋808室-120㎡' }), '1栋808室·120㎡')
+})
+
+test('nextUnitGallerySpaceFileNames increments per space and material type', () => {
+  assert.equal(parseUnitGallerySpaceSequence('客厅2', '客厅'), 2)
+  assert.equal(parseUnitGallerySpaceSequence('IMG-客厅', '客厅'), 0)
+  const existing = [
+    { materialType: '毛坯图', space: '客厅', name: '客厅1' },
+    { materialType: '毛坯图', space: '客厅', name: '客厅2' },
+    { materialType: '毛坯图', space: '主卧', name: '主卧1' },
+    { materialType: '效果图', space: '客厅', name: '客厅1' }
+  ]
+  const names = nextUnitGallerySpaceFileNames({
+    space: '客厅',
+    materialType: '毛坯图',
+    existingRows: existing,
+    count: 2
+  })
+  assert.deepEqual(names, ['客厅3', '客厅4'])
+  const effectNames = nextUnitGallerySpaceFileNames({
+    space: '客厅',
+    materialType: '效果图',
+    existingRows: existing,
+    count: 2
+  })
+  assert.deepEqual(effectNames, ['客厅2', '客厅3'])
+})
+
+test('floor plan uploads use 平面1 prefix without space', () => {
+  const existing = [
+    { materialType: '平面图', name: '平面1' },
+    { materialType: '平面图', name: '平面2' },
+    { materialType: '毛坯图', space: '客厅', name: '客厅1' }
+  ]
+  const names = nextUnitGallerySpaceFileNames({
+    space: '',
+    materialType: '平面图',
+    existingRows: existing,
+    count: 1
+  })
+  assert.deepEqual(names, ['平面3'])
+})
+
+test('unitGalleryMaterialNeedsSpace only for rough and effect photos', () => {
+  assert.equal(unitGalleryMaterialNeedsSpace('毛坯图'), true)
+  assert.equal(unitGalleryMaterialNeedsSpace('效果图'), true)
+  assert.equal(unitGalleryMaterialNeedsSpace('平面图'), false)
+  assert.equal(unitGalleryMaterialNeedsSpace('毛坯漫游'), false)
+  assert.equal(UNIT_GALLERY_FOLDER_TABS.includes('链接'), false)
+  assert.equal(UNIT_GALLERY_FOLDER_TABS.includes('毛坯漫游'), true)
+})
+
+test('formatUnitGalleryAddressLine matches list subtitle', () => {
+  const building = { city: '长沙市', name: '新芙蓉之都' }
+  const folder = { buildingNo: '1', roomNo: '202', area: '236' }
+  assert.equal(formatUnitGalleryAddressLine(building, folder), '长沙·新芙蓉之都1栋202室·236㎡')
 })
 
 test('unit gallery image fields match PC row shape', () => {

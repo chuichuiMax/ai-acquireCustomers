@@ -343,7 +343,7 @@ export default {
     },
     openVideo(item) {
       if (!item || !item.id) return
-      uni.navigateTo({ url: `/pages/manage/video-detail?job_id=${encodeURIComponent(item.id)}` })
+      uni.navigateTo({ url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(item.id)}` })
     },
     async retryVideo(item) {
       if (!item || !item.id || this.regeneratingId) return

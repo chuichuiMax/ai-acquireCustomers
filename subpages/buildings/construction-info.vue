@@ -2,6 +2,7 @@
   <view v-if="internalAccessGranted" class="page">
     <view class="building-head">
       <text class="building-name">{{ buildingName }}</text>
+      <text v-if="building" class="building-households">{{ householdSummary }}</text>
     </view>
 
     <view class="phase-tabs">
@@ -80,6 +81,7 @@ import { internalPageMixin } from '../../utils/internal-access'
 import { errorMessage } from '../../utils/request'
 import {
   ESTATE_PROJECT_PHASES,
+  estateHouseholdSummaryText,
   estatePhaseCounts,
   formatEstateStaffSubtitle,
   maskEstatePhone
@@ -112,6 +114,9 @@ export default {
   computed: {
     buildingName() {
       return (this.building && this.building.name) || '施工信息'
+    },
+    householdSummary() {
+      return estateHouseholdSummaryText(this.building || {})
     },
     phaseCounts() {
       return estatePhaseCounts(this.building || {})
@@ -272,9 +277,17 @@ export default {
   margin-bottom: 10px;
 }
 .building-name {
+  display: block;
   font-size: 16px;
   font-weight: 600;
   color: #222;
+}
+.building-households {
+  display: block;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #888;
+  line-height: 1.4;
 }
 .phase-tabs {
   display: flex;

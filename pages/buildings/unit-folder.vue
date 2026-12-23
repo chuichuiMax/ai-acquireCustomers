@@ -74,7 +74,7 @@
           <text class="form-label required">素材类型</text>
           <text class="form-static">{{ activeTab }}</text>
         </view>
-        <view v-if="activeTab !== '平面图'" class="form-row">
+        <view v-if="needsUploadSpace" class="form-row">
           <text class="form-label required">空间</text>
           <scroll-view class="space-scroll" scroll-x>
             <text
@@ -123,13 +123,14 @@ import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mj
 import {
   UNIT_GALLERY_MATERIAL_TABS,
   UNIT_GALLERY_SPACES,
+  unitGalleryMaterialNeedsSpace,
   appendUnitGalleryImages,
   buildUnitGalleryH5ShareLink,
   findUnitGalleryFolder,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   todayUnitGalleryDate,
-  unitGalleryImageName,
+  nextUnitGallerySpaceFileNames,
   unitGalleryImagesForFolder,
   unitImageFileLabel,
   unitImageSpaceTag
@@ -169,6 +170,9 @@ export default {
     },
     visibleImages() {
       return this.images.filter((item) => item.materialType === this.activeTab)
+    },
+    needsUploadSpace() {
+      return unitGalleryMaterialNeedsSpace(this.activeTab)
     }
   },
   async onLoad(options) {
@@ -229,7 +233,7 @@ export default {
       return unitImageSpaceTag(item)
     },
     showSpaceTag(item) {
-      if (this.activeTab === '平面图') return false
+      if (!unitGalleryMaterialNeedsSpace(this.activeTab)) return false
       return Boolean(this.spaceTag(item))
     },
     imageSrc(item) {
@@ -291,13 +295,20 @@ export default {
         uni.showToast({ title: '请上传图片', icon: 'none' })
         return
       }
-      if (this.activeTab !== '平面图' && !this.uploadSpace) {
+      if (unitGalleryMaterialNeedsSpace(this.activeTab) && !this.uploadSpace) {
         uni.showToast({ title: '请选择空间', icon: 'none' })
         return
       }
       if (this.uploading) return
       this.uploading = true
       const created = []
+      const space = unitGalleryMaterialNeedsSpace(this.activeTab) ? this.uploadSpace : ''
+      const uploadNames = nextUnitGallerySpaceFileNames({
+        space,
+        materialType: this.activeTab,
+        existingRows: this.images,
+        count: paths.length
+      })
       try {
         for (let i = 0; i < paths.length; i += 1) {
           const localPath = await compressImagePath(paths[i])
@@ -307,15 +318,13 @@ export default {
             (upload && upload.data && (upload.data.image_url || upload.data.url)) ||
             ''
           if (!url) throw new Error('上传失败')
-          const fileStem = `IMG_${todayUnitGalleryDate().replace(/\./g, '')}_${String(i + 1).padStart(3, '0')}.jpg`
-          const space = this.activeTab === '平面图' ? '' : this.uploadSpace
           created.push({
             id: `ugi-${Date.now()}-${i}`,
             folderId: this.folder.id,
             buildingId: this.building.id,
             materialType: this.activeTab,
             space,
-            name: unitGalleryImageName(fileStem, space),
+            name: uploadNames[i],
             url,
             uploadedAt: todayUnitGalleryDate(),
             uploader: this.uploader

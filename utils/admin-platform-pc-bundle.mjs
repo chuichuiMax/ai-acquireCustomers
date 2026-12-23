@@ -18,6 +18,7 @@ export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
   'buildingNews',
   'buildingNewsMedia',
   'buildingSweeps',
+  'buildingSweepBlocks',
   'unitGalleries',
   'unitGalleryImages',
   'unitGalleryLinks',
@@ -28,6 +29,7 @@ export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
 const LIST_DATASETS = [
   'buildingNews',
   'buildingSweeps',
+  'buildingSweepBlocks',
   'unitGalleries',
   'unitGalleryImages',
   'unitGalleryLinks'

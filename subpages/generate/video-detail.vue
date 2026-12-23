@@ -383,7 +383,7 @@ export default {
         uni.showToast({ title: '已重新提交', icon: 'success' })
         if (nextId && nextId !== this.jobId) {
           this.jobId = nextId
-          uni.redirectTo({ url: `/pages/manage/video-detail?job_id=${encodeURIComponent(nextId)}` })
+          uni.redirectTo({ url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(nextId)}` })
           return
         }
         await this.load()

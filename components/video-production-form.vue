@@ -1003,7 +1003,9 @@ export default {
         const jobId = ((data.jobs || [])[0] || {}).id
         if (jobId) {
           setTimeout(() => {
-            uni.navigateTo({ url: `/pages/manage/video-detail?job_id=${encodeURIComponent(jobId)}` })
+            uni.navigateTo({
+              url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(jobId)}`
+            })
           }, 400)
         }
         this.$emit('submitted', data)

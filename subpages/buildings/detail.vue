@@ -1,7 +1,14 @@
 <template>
   <view v-if="building" class="page">
     <view v-if="activeTab === '楼盘详情'" class="hero">
-      <text class="hero-name">{{ building.name }}</text>
+      <view class="hero-head">
+        <text class="hero-name">{{ building.name }}</text>
+        <text
+          v-if="building.estateManagerName"
+          class="hero-manager"
+          @tap.stop="showEstateManagerPhone(building)"
+        >楼盘经理：{{ building.estateManagerName }}</text>
+      </view>
       <text class="hero-sub">{{ buildingHeroSubtitle(building) }}</text>
       <view class="hero-tags">
         <text class="hero-tag primary">{{ building.saleStatus || '在售' }}</text>
@@ -70,43 +77,54 @@
           :key="`${unit.id}-${unitIndex}`"
           class="unit-card-h"
         >
-          <view class="unit-thumb" @click="openUnitGallery(unit)">
+          <view class="unit-thumb">
             <image
               v-if="unitThumbSrc(unit)"
               class="unit-thumb-img"
               :src="unitThumbSrc(unit)"
               mode="aspectFill"
-              @click.stop="previewUnitImage(unit)"
+              @click="previewUnitImage(unit)"
             />
-            <view v-else class="unit-plan-mock" />
+            <view v-else class="unit-plan-mock" @click="openUnitGallery(unit)" />
             <text class="unit-status">{{ unit.status }}</text>
+            <view
+              v-if="unitThumbSrc(unit)"
+              class="unit-zoom-btn"
+              @click.stop="previewUnitImage(unit)"
+            >
+              <text class="unit-zoom-label">放大</text>
+            </view>
           </view>
           <view class="unit-body" @click="openUnitGallery(unit)">
-            <text class="unit-title">{{ unit.title }}</text>
-            <text class="unit-layout">{{ unit.layout }}</text>
-            <text class="unit-area">{{ unit.area }}</text>
-            <view class="unit-media-tags">
-              <text v-for="tag in unitMediaTags(unit)" :key="tag" class="media-tag">{{ tag }}</text>
+            <view class="unit-body-top">
+              <text class="unit-title">{{ unitCardTitle(unit) }}</text>
+              <text v-if="unit.label" class="unit-room-pill">{{ unit.label }}</text>
             </view>
-            <text class="unit-price">¥{{ unitPrice }}/平</text>
+            <text class="unit-chevron">›</text>
           </view>
         </view>
       </view>
 
       <view v-else-if="activeTab === '楼盘动态'" class="tab-panel news-panel">
-        <view class="news-head">
-          <text class="news-count">共 {{ newsList.length }} 条动态</text>
-          <text class="news-estate">{{ building.name }}</text>
+        <scroll-view scroll-x class="news-type-scroll" :show-scrollbar="false" :enable-flex="true">
+          <view class="news-type-row">
+            <text
+              v-for="tag in newsTypeFilters"
+              :key="tag"
+              class="news-type-pill"
+              :class="{ active: newsTypeFilter === tag }"
+              @click="newsTypeFilter = tag"
+            >{{ tag }}</text>
+          </view>
+        </scroll-view>
+        <view v-if="!filteredNewsList.length" class="news-empty">
+          {{ newsList.length && newsTypeFilter !== '全部' ? '暂无该类型动态' : '暂无动态，点击下方新增' }}
         </view>
-        <view v-if="!newsList.length" class="news-empty">暂无动态，点击下方新增</view>
-        <view v-for="item in newsList" :key="item.id" class="news-card">
-          <view class="news-card-header">
-            <view class="news-avatar">{{ newsAuthorInitial(item.author) }}</view>
-            <view class="news-header-text">
-              <text class="news-author">{{ item.author }}</text>
-              <text class="news-time">{{ item.publishedAt }}</text>
-            </view>
-            <text class="news-state">{{ item.state || '已发布' }}</text>
+        <view v-for="item in filteredNewsList" :key="item.id" class="news-card">
+          <text v-if="buildingNewsTypeLabel(item)" class="news-type-badge">{{ buildingNewsTypeLabel(item) }}</text>
+          <view class="news-meta-row">
+            <text class="news-author">{{ item.author }}</text>
+            <text class="news-time">{{ item.publishedAt }}</text>
           </view>
           <text v-if="newsBodyText(item)" class="news-content">{{ newsBodyText(item) }}</text>
           <view v-if="item.mediaPreviews && item.mediaPreviews.length" class="news-media-row">
@@ -143,30 +161,42 @@
           >{{ sub }}</text>
         </view>
         <view class="album-frame">
-          <image
-            v-if="albumSubTab === '总平面'"
-            class="album-master"
-            :src="masterPlanSrc"
-            mode="widthFix"
-            @click="previewMasterPlan"
-          />
-          <view v-else class="album-unit-grid">
+          <view v-if="albumSubTab === '总平面'" class="album-master-wrap">
+            <image
+              class="album-master"
+              :src="masterPlanSrc"
+              mode="widthFix"
+              @click="previewMasterPlan"
+            />
+            <view class="media-preview-btn" @click.stop="previewMasterPlan">
+              <text class="media-preview-label">预览</text>
+            </view>
+          </view>
+          <view v-else class="album-category-grid">
+            <text v-if="!activeAlbumImages.length" class="album-empty">暂无图片</text>
             <view
-              v-for="unit in units"
-              :key="unit.id"
-              class="album-unit-card"
+              v-for="(item, idx) in activeAlbumImages"
+              :key="`${albumSubTab}-${idx}`"
+              class="album-shot-card"
             >
-              <view class="album-unit-visual" @click="openUnitGallery(unit)">
+              <view class="album-shot-visual">
                 <image
-                  v-if="unitThumbSrc(unit)"
-                  class="album-unit-img"
-                  :src="unitThumbSrc(unit)"
+                  v-if="albumImageSrc(item)"
+                  class="album-shot-img"
+                  :src="albumImageSrc(item)"
                   mode="aspectFill"
-                  @click.stop="previewUnitImage(unit)"
+                  @click="previewAlbumImage(idx)"
                 />
                 <view v-else class="album-unit-plan" />
+                <view
+                  v-if="albumImageSrc(item)"
+                  class="media-preview-btn"
+                  @click.stop="previewAlbumImage(idx)"
+                >
+                  <text class="media-preview-label">预览</text>
+                </view>
               </view>
-              <text class="album-unit-title" @click="openUnitGallery(unit)">{{ unit.title }}</text>
+              <text class="album-shot-title">{{ item.title || albumSubTab }}</text>
             </view>
           </view>
         </view>
@@ -195,8 +225,8 @@
         </view>
       </view>
 
-      <view v-else-if="activeTab === '扫楼'" class="tab-panel sweep-panel">
-        <view v-if="sweepList.length" class="sweep-search">
+      <view v-else-if="activeTab === listingDynamicsTab" class="tab-panel sweep-panel">
+        <view v-if="sweepViewMode === 'records' && sweepList.length" class="sweep-search">
           <input
             class="sweep-search-input"
             v-model="sweepKeyword"
@@ -204,10 +234,37 @@
             confirm-type="search"
           />
         </view>
-        <view v-if="!sweepList.length" class="sweep-empty">暂无扫楼记录</view>
-        <view v-else-if="!filteredSweepList.length" class="sweep-empty">未找到匹配的扫楼记录</view>
+        <view v-if="sweepViewMode === 'blocks'" class="sweep-blocks-wrap">
+          <view
+            v-if="sweepBlocks.length"
+            class="sweep-records-link"
+            @click="sweepViewMode = 'records'"
+          >房源动态记录 ›</view>
+          <view class="sweep-block-card">
+            <view v-if="!sweepBlocks.length" class="sweep-empty">暂无楼栋，请点击下方新增楼栋</view>
+            <view
+              v-for="(block, index) in sweepBlocks"
+              :key="block.id"
+              class="sweep-block-row"
+              :class="{ last: index === sweepBlocks.length - 1 }"
+              @click="openSweepGrid(block)"
+            >
+              <view class="sweep-block-main">
+                <text class="sweep-block-title">{{ formatSweepBlockListTitle(block) }}</text>
+                <text v-if="formatSweepBlockRemarkLine(block)" class="sweep-block-remark">
+                  {{ formatSweepBlockRemarkLine(block) }}
+                </text>
+              </view>
+              <text class="sweep-block-chevron">›</text>
+            </view>
+          </view>
+        </view>
+        <template v-else-if="sweepViewMode === 'records'">
+        <view class="sweep-records-back" @click="sweepViewMode = 'blocks'">← 返回楼栋列表</view>
+        <view v-if="!sweepList.length" class="sweep-empty">暂无房源动态记录</view>
+        <view v-else-if="!filteredSweepList.length" class="sweep-empty">未找到匹配的房源动态</view>
         <scroll-view
-          v-else-if="sweepViewMode === 'table'"
+          v-else
           scroll-x
           class="sweep-table-scroll"
           :show-scrollbar="false"
@@ -247,17 +304,7 @@
             </view>
           </view>
         </scroll-view>
-        <view v-else>
-          <view v-for="item in filteredSweepList" :key="item.id" class="sweep-card">
-            <view v-for="field in sweepCardFields" :key="field.key" class="sweep-row">
-              <text class="sweep-label">{{ field.label }}</text>
-              <text class="sweep-value">{{ sweepFieldValue(item, field) }}</text>
-            </view>
-            <view class="sweep-card-foot">
-              <text class="sweep-edit-btn" @click.stop="openSweepEdit(item)">编辑</text>
-            </view>
-          </view>
-        </view>
+        </template>
       </view>
     </scroll-view>
     <view
@@ -266,11 +313,11 @@
       @click="openNewsCreate"
     >+ 新增动态</view>
 
-    <view v-if="activeTab === '扫楼'" class="sweep-footer">
-      <view class="sweep-footer-btn outline" @click="toggleSweepView">
-        {{ sweepViewMode === 'table' ? '扫楼明细' : '扫楼列表' }}
-      </view>
-      <view class="sweep-footer-btn primary" @click="openSweepCreate">新增扫楼</view>
+    <view
+      v-if="activeTab === listingDynamicsTab && sweepViewMode === 'blocks'"
+      class="sweep-footer sweep-footer-single"
+    >
+      <view class="sweep-footer-btn primary full" @click="openSweepBlockCreate">新增楼栋</view>
     </view>
 
   <view
@@ -316,15 +363,20 @@
 
 <script>
 import {
-  BUILDING_ALBUM_SUB_TABS,
-  UNIT_MEDIA_TAGS_DEFAULT,
   buildingHeroSubtitle,
   buildingMasterPlanSrc,
   buildingProfile,
+  resolveAdminPublicAsset,
   unitFilterCounts,
   unitImageSrc,
+  unitCardTitle,
   unitsForBuilding
 } from '../../utils/admin-platform-buildings.mjs'
+import {
+  albumCategoryByName,
+  albumTabsFromPhotoAlbum,
+  photoAlbumFromBuilding
+} from '../../utils/building-photo-album.mjs'
 import { BASE_URL } from '../../config'
 import {
   buildingNewsImageDisplayUrl,
@@ -349,6 +401,11 @@ import {
   sweepsForBuilding
 } from '../../utils/admin-platform-sweeps.mjs'
 import {
+  blocksForBuilding,
+  formatSweepBlockListTitle,
+  formatSweepBlockRemarkLine
+} from '../../utils/building-sweep-blocks.mjs'
+import {
   attachNewsMedia,
   loadBuildingsCached,
   loadPlatformSettings,
@@ -362,29 +419,37 @@ import {
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import { mpAdminPlatformApi, mpEstateBuildingApi, mpMeApi } from '../../apis/mp'
 import { fetchEstateBuildingById, findEstateBuilding, normalizeEstateBuildingRow } from '../../utils/estate-buildings.mjs'
+import { showEstateManagerPhone } from '../../utils/estate-manager-contact.mjs'
 import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
+import { BUILDING_NEWS_TYPE_FILTERS, buildingNewsTypeLabel } from '../../utils/building-news-types.mjs'
+import {
+  BUILDING_DETAIL_DEFAULT_TAB,
+  BUILDING_DETAIL_TABS,
+  BUILDING_LISTING_DYNAMICS_TAB,
+  normalizeBuildingDetailTab
+} from '../../utils/building-detail-tabs.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
-
-const DETAIL_TABS = ['楼盘详情', '户型', '楼盘动态', '楼盘相册', '整体产品方案', '扫楼']
 
 export default {
   data() {
     return {
       building: null,
       profile: null,
-      activeTab: '楼盘详情',
-      detailTabs: DETAIL_TABS,
+      activeTab: BUILDING_DETAIL_DEFAULT_TAB,
+      listingDynamicsTab: BUILDING_LISTING_DYNAMICS_TAB,
+      detailTabs: BUILDING_DETAIL_TABS,
       unitFilter: '全部',
       units: [],
       newsList: [],
-      albumSubTabs: BUILDING_ALBUM_SUB_TABS,
+      newsTypeFilter: '全部',
       albumSubTab: '总平面',
       planShareOpen: false,
       _sharePlan: null,
       sweepList: [],
+      sweepBlocks: [],
       sweepKeyword: '',
-      sweepViewMode: 'table',
+      sweepViewMode: 'blocks',
       sweepCardFields: SWEEP_CARD_FIELDS,
       sweepTableDecorColumns: SWEEP_TABLE_DECOR_COLUMNS,
       doorMaskEnabled: true,
@@ -392,8 +457,30 @@ export default {
     }
   },
   computed: {
+    newsTypeFilters() {
+      return BUILDING_NEWS_TYPE_FILTERS
+    },
+    filteredNewsList() {
+      const list = this.newsList || []
+      const filter = this.newsTypeFilter
+      if (filter === '全部') return list
+      return list.filter((item) => buildingNewsTypeLabel(item) === filter)
+    },
     canDoorMaskConfig() {
       return canPlatformPermission(DOOR_MASK_CONFIG_PERMISSION)
+    },
+    photoAlbum() {
+      return photoAlbumFromBuilding(this.building)
+    },
+    albumSubTabs() {
+      return albumTabsFromPhotoAlbum(this.photoAlbum)
+    },
+    activeAlbumCategory() {
+      return albumCategoryByName(this.photoAlbum, this.albumSubTab)
+    },
+    activeAlbumImages() {
+      const cat = this.activeAlbumCategory
+      return cat && Array.isArray(cat.images) ? cat.images : []
     },
     masterPlanSrc() {
       return buildingMasterPlanSrc(this.building || {}, BASE_URL)
@@ -420,7 +507,6 @@ export default {
       return [
         { label: '楼盘名称', value: b.name || '—' },
         { label: '楼盘别名', value: b.alias || '—' },
-        { label: '楼盘编码', value: b.code || '—' },
         { label: '物业类别', value: p.propertyCategory },
         { label: '建筑类别', value: p.buildingCategory },
         { label: '产权年限', value: p.propertyYears },
@@ -453,11 +539,6 @@ export default {
       if (this.unitFilter === '全部') return this.units
       return this.units.filter((unit) => unit.label === this.unitFilter)
     },
-    unitPrice() {
-      const raw = this.building && this.building.pricePerSqm
-      const n = raw != null && raw !== '' ? String(raw).replace(/,/g, '') : ''
-      return n || '—'
-    },
     bodyScrollStyle() {
       const hero = this.activeTab === '楼盘详情' ? 152 : 0
       const top = 44 + 46 + hero
@@ -475,11 +556,11 @@ export default {
   async onLoad(options) {
     this._buildingId = options && options.id != null ? String(options.id) : ''
     const tabRaw = options && options.tab
-    const tab = tabRaw ? decodeURIComponent(String(tabRaw)) : ''
-    if (tab && DETAIL_TABS.includes(tab)) this.activeTab = tab
+    const tab = normalizeBuildingDetailTab(tabRaw ? decodeURIComponent(String(tabRaw)) : '')
+    if (tab && BUILDING_DETAIL_TABS.includes(tab)) this.activeTab = tab
     await this.resolveBuilding(this._buildingId)
     if (!this.building) return
-    if (!tab || !DETAIL_TABS.includes(tab)) this.syncNavTitle(this.activeTab)
+    if (!tab || !BUILDING_DETAIL_TABS.includes(tab)) this.syncNavTitle(this.activeTab)
   },
   async onShow() {
     enableMpWechatShareAppMessageOnly()
@@ -516,6 +597,7 @@ export default {
     }
   },
   methods: {
+    showEstateManagerPhone,
     buildingHeroSubtitle,
     unitThumbSrc(unit) {
       return unitImageSrc(unit, BASE_URL)
@@ -554,7 +636,7 @@ export default {
       this.refreshSweeps()
     },
     switchTab(tab) {
-      if (!DETAIL_TABS.includes(tab)) return
+      if (!BUILDING_DETAIL_TABS.includes(tab)) return
       if (this.activeTab === tab) return
       this.activeTab = tab
     },
@@ -565,13 +647,16 @@ export default {
       else if (tab === '楼盘动态') title = '楼盘动态'
       else if (tab === '楼盘相册') title = '楼盘相册'
       else if (tab === '整体产品方案') title = '整体产品方案'
-      else if (tab === '扫楼') title = '扫楼'
+      else if (tab === BUILDING_LISTING_DYNAMICS_TAB) title = BUILDING_LISTING_DYNAMICS_TAB
       uni.setNavigationBarTitle({ title })
     },
     refreshSweeps() {
       if (!this.building) return
       this.sweepList = sweepsForBuilding(this.building)
+      this.sweepBlocks = blocksForBuilding(this.building)
     },
+    formatSweepBlockListTitle,
+    formatSweepBlockRemarkLine,
     loadDoorMaskSettings() {
       const settings = loadPlatformSettings()
       this.doorMaskEnabled = settings.doorMaskEnabled !== false
@@ -591,12 +676,20 @@ export default {
       return sweepTableDecorCell(row, column)
     },
     toggleSweepView() {
-      this.sweepViewMode = this.sweepViewMode === 'table' ? 'card' : 'table'
+      this.sweepViewMode = this.sweepViewMode === 'records' ? 'blocks' : 'records'
     },
-    openSweepCreate() {
+    openSweepGrid(block) {
+      if (!this.building || !block) return
+      uni.navigateTo({
+        url:
+          `/subpages/buildings/sweep-grid?id=${encodeURIComponent(this.building.id)}` +
+          `&blockId=${encodeURIComponent(block.id)}`
+      })
+    },
+    openSweepBlockCreate() {
       if (!this.building) return
       uni.navigateTo({
-        url: `/subpages/buildings/sweep-create?id=${encodeURIComponent(this.building.id)}`
+        url: `/subpages/buildings/sweep-block-create?id=${encodeURIComponent(this.building.id)}`
       })
     },
     openSweepEdit(item) {
@@ -671,11 +764,20 @@ export default {
       if (!src) return
       uni.previewImage({ urls: [src], current: src })
     },
+    albumImageSrc(item) {
+      return resolveAdminPublicAsset(item && item.image, BASE_URL)
+    },
+    previewAlbumImage(startIndex = 0) {
+      const urls = this.unitAlbumImageUrls()
+      if (!urls.length) return
+      uni.previewImage({ urls, current: urls[startIndex] || urls[0] })
+    },
     refreshNews() {
       if (!this.building) return
       this.newsList = attachNewsMedia(newsForBuilding(this.building))
     },
     newsAuthorInitial,
+    buildingNewsTypeLabel,
     newsMediaThumbSrc,
     isNewsVideoUrl: isPersistedNewsVideoUrl,
     newsMediaDisplay(src) {
@@ -708,11 +810,7 @@ export default {
         url: `/subpages/buildings/news-create?id=${encodeURIComponent(this.building.id)}`
       })
     },
-    unitMediaTags(unit) {
-      return unit && unit.mediaTags && unit.mediaTags.length
-        ? unit.mediaTags
-        : UNIT_MEDIA_TAGS_DEFAULT
-    },
+    unitCardTitle,
     openUnitGallery(unit) {
       if (!this.building) return
       const label = unit && unit.title ? String(unit.title) : '户型'
@@ -727,8 +825,10 @@ export default {
     previewUnitImage(unit) {
       const src = this.unitThumbSrc(unit)
       if (!src) return
-      const title = unit && unit.title ? String(unit.title) : '户型图'
       uni.previewImage({ urls: [src], current: src })
+    },
+    unitAlbumImageUrls() {
+      return this.activeAlbumImages.map((item) => this.albumImageSrc(item)).filter(Boolean)
     }
   }
 }
@@ -746,11 +846,30 @@ export default {
   background: linear-gradient(135deg, #e04a3f 0%, #be2d22 55%, #a8241c 100%);
   color: #fff;
 }
+.hero-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
 .hero-name {
   display: block;
+  flex: 1;
+  min-width: 0;
   font-size: 22px;
   font-weight: 700;
   line-height: 1.3;
+}
+.hero-manager {
+  flex-shrink: 0;
+  max-width: 48%;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: right;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 .hero-sub {
   display: block;
@@ -938,6 +1057,27 @@ export default {
   margin-bottom: 10px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
 }
+.media-preview-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 3;
+  min-width: 32px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #24839a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.media-preview-label {
+  font-size: 11px;
+  color: #fff;
+  font-weight: 500;
+  line-height: 1;
+}
 .unit-thumb {
   position: relative;
   width: 118px;
@@ -973,46 +1113,56 @@ export default {
   flex: 1;
   padding: 10px 12px 12px;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.unit-body-top {
+  flex: 1;
+  min-width: 0;
 }
 .unit-body .unit-title {
   display: block;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: #222;
   line-height: 1.35;
 }
-.unit-layout {
-  display: block;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #888;
-}
-.unit-area {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: #666;
-}
-.unit-media-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.unit-room-pill {
+  display: inline-block;
   margin-top: 8px;
-}
-.media-tag {
-  font-size: 10px;
-  color: #888;
-  padding: 2px 5px;
-  border: 1px solid #e8e4e0;
-  border-radius: 3px;
-  background: #faf8f6;
-}
-.unit-price {
-  display: block;
-  margin-top: 8px;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12px;
   color: #be2d22;
+  background: #fff5f4;
+  padding: 4px 10px;
+  border-radius: 4px;
+}
+.unit-chevron {
+  align-self: flex-end;
+  font-size: 18px;
+  line-height: 1;
+  color: #ccc;
+}
+.unit-zoom-btn {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  z-index: 3;
+  min-width: 32px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: #24839a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+.unit-zoom-label {
+  font-size: 11px;
+  color: #fff;
+  font-weight: 500;
+  line-height: 1;
 }
 .placeholder {
   padding: 48px 16px;
@@ -1027,6 +1177,55 @@ export default {
 }
 .news-panel {
   padding-bottom: 80px;
+}
+.news-type-scroll {
+  width: 100%;
+  margin-bottom: 12px;
+  white-space: nowrap;
+}
+.news-type-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px;
+  padding: 0 2px;
+}
+.news-type-pill {
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: #666;
+  background: #ebe6e2;
+  flex-shrink: 0;
+}
+.news-type-pill.active {
+  background: #be2d22;
+  color: #fff;
+}
+.news-type-badge {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  font-size: 11px;
+  color: #fff;
+  background: #be2d22;
+}
+.news-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.news-meta-row .news-author {
+  flex: 1;
+  min-width: 0;
+}
+.news-meta-row .news-time {
+  flex-shrink: 0;
+  margin-top: 0;
+  text-align: right;
 }
 .news-head {
   display: flex;
@@ -1179,17 +1378,50 @@ export default {
   border-radius: 10px;
   background: #fff;
 }
+.album-master-wrap {
+  position: relative;
+}
 .album-master {
   width: 100%;
   display: block;
   border-radius: 6px;
   background: #f5f2ef;
 }
-.album-unit-grid {
+.album-unit-visual,
+.album-shot-visual {
+  position: relative;
+}
+.album-unit-grid,
+.album-category-grid {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
   justify-content: space-between;
+}
+.album-empty {
+  width: 100%;
+  padding: 32px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: #999;
+}
+.album-shot-card {
+  width: calc(50% - 6px);
+  box-sizing: border-box;
+}
+.album-shot-img {
+  width: 100%;
+  height: 120px;
+  border-radius: 6px;
+  display: block;
+  background: #f5f2ef;
+}
+.album-shot-title {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #555;
+  text-align: center;
 }
 .album-unit-card {
   width: calc(50% - 6px);
@@ -1435,7 +1667,60 @@ export default {
   border: none;
 }
 .sweep-panel {
-  padding-bottom: 80px;
+  padding-bottom: 88px;
+}
+.sweep-blocks-wrap {
+  padding: 0 2px;
+}
+.sweep-records-link,
+.sweep-records-back {
+  font-size: 13px;
+  color: #b33a2e;
+  text-align: right;
+  margin-bottom: 10px;
+}
+.sweep-records-back {
+  text-align: left;
+}
+.sweep-block-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 4px 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+.sweep-block-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-bottom: 1px solid #f0ebe6;
+}
+.sweep-block-row.last {
+  border-bottom: none;
+}
+.sweep-block-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #222;
+  line-height: 1.4;
+}
+.sweep-block-remark {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #999;
+  line-height: 1.4;
+}
+.sweep-block-chevron {
+  font-size: 18px;
+  color: #c8c8c8;
+  margin-left: 8px;
+  flex-shrink: 0;
+}
+.sweep-footer-single .sweep-footer-btn.full {
+  flex: 1;
+  width: 100%;
 }
 .sweep-empty {
   text-align: center;

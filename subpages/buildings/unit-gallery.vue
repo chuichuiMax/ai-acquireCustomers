@@ -14,15 +14,19 @@
           @input="onKeyword"
         />
       </view>
-      <view v-if="filteredFolders.length" class="folder-grid">
+      <view v-if="filteredFolders.length" class="folder-list">
         <view
-          v-for="folder in filteredFolders"
+          v-for="(folder, index) in filteredFolders"
           :key="folder.id"
-          class="folder-card"
+          class="folder-row"
+          :class="{ 'folder-row--last': index === filteredFolders.length - 1 }"
           @click="openFolder(folder)"
         >
-          <view class="folder-icon" />
-          <text class="folder-name">{{ folderLabel(folder) }}</text>
+          <view class="folder-row-main">
+            <text class="folder-title">{{ folderTitle(folder) }}</text>
+            <text class="folder-sub">{{ folderSubtitle(folder) }}</text>
+          </view>
+          <text class="folder-chevron" aria-hidden="true">›</text>
         </view>
       </view>
       <view v-else class="empty">
@@ -45,6 +49,7 @@ import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mj
 import {
   filterUnitGalleryFolders,
   formatUnitFolderLabel,
+  formatUnitGalleryAddressLine,
   mergeUnitGalleriesFromServer,
   unitGalleriesForBuilding
 } from '../../utils/admin-platform-unit-galleries.mjs'
@@ -63,7 +68,7 @@ export default {
   },
   computed: {
     filteredFolders() {
-      return filterUnitGalleryFolders(this.folders, this.keyword)
+      return filterUnitGalleryFolders(this.folders, this.keyword, this.building)
     }
   },
   async onLoad(options) {
@@ -91,8 +96,11 @@ export default {
     onKeyword(event) {
       this.keyword = event.detail.value
     },
-    folderLabel(folder) {
+    folderTitle(folder) {
       return formatUnitFolderLabel(folder)
+    },
+    folderSubtitle(folder) {
+      return formatUnitGalleryAddressLine(this.building || {}, folder)
     },
     syncTitle() {
       const b = this.building || {}
@@ -204,47 +212,46 @@ export default {
   color: #9a9a9a;
   font-size: 16px;
 }
-.folder-grid {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-.folder-card {
-  width: calc(50% - 8px);
-  box-sizing: border-box;
-  padding: 16px 12px 14px;
-  background: #fafafa;
-  border-radius: 12px;
-  border: 1px solid #eee;
+.folder-list {
   display: flex;
   flex-direction: column;
+}
+.folder-row {
+  display: flex;
   align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #ebebeb;
 }
-.folder-icon {
-  position: relative;
-  width: 72px;
-  height: 56px;
-  border-radius: 0 10px 10px 10px;
-  background: #f5b942;
-  margin-bottom: 10px;
+.folder-row--last {
+  border-bottom: none;
 }
-.folder-icon::before {
-  content: '';
-  position: absolute;
-  top: -10px;
-  left: 0;
-  width: 34px;
-  height: 12px;
-  border-radius: 6px 6px 0 0;
-  background: #f5b942;
+.folder-row-main {
+  flex: 1;
+  min-width: 0;
 }
-.folder-name {
+.folder-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1a1a1a;
+  line-height: 1.35;
+  word-break: break-all;
+}
+.folder-sub {
+  display: block;
+  margin-top: 6px;
   font-size: 12px;
-  color: #333;
-  text-align: center;
+  color: #9a9a9a;
   line-height: 1.45;
   word-break: break-all;
-  width: 100%;
+}
+.folder-chevron {
+  flex-shrink: 0;
+  font-size: 22px;
+  font-weight: 300;
+  color: #c8c8c8;
+  line-height: 1;
 }
 .empty {
   padding: 48px 16px;

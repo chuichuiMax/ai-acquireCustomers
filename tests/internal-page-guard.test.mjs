@@ -7,11 +7,11 @@ const internalPages = [
   'pages/generate/generate.vue',
   'subpages/generate/locked.vue',
   'subpages/generate/result.vue',
-  'pages/manage/manage.vue',
+  'subpages/generate/manage.vue',
+  'subpages/generate/video-detail.vue',
   'pages/cover/cover.vue',
   'pages/materials/materials.vue',
   'pages/mine/mine.vue',
-  'pages/home/home.vue'
 ]
 
 for (const pagePath of internalPages) {
