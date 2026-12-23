@@ -90,7 +90,23 @@
       </template>
     </view>
 
-    <view class="block prompt-tag-block">
+    <view v-if="tagCombos.length" class="block">
+      <view class="field-head">
+        <text class="block-title">视频风格</text>
+        <text class="link" @click="toggleVisualDetail">{{ visualDetailOpen ? '收起' : '详情' }}</text>
+      </view>
+      <view class="choices">
+        <text
+          v-for="combo in tagCombos"
+          :key="combo.id || combo.name"
+          class="choice"
+          :class="{ on: tagComboSelected(combo) }"
+          @click="applyTagCombo(combo)"
+        >{{ combo.name }}</text>
+      </view>
+    </view>
+
+    <view v-if="showVisualDetail" class="block prompt-tag-block">
       <view class="field-head">
         <text class="block-title"><text class="req">*</text>画面描述 {{ form.prompt.length }}/8000</text>
         <view class="field-actions">
@@ -332,7 +348,9 @@ import {
   canSubmitVideo,
   clarityNote,
   defaultVideoModelId,
+  durationForImageCount,
   quoteVideoPoints,
+  resolveTagCombos,
   moveSelectedImage,
   subtitleCharCount,
   subtitleSegmentLimit,
@@ -353,17 +371,18 @@ export default {
   data() {
     return {
       maxMaterials: MP_VIDEO_MAX_MATERIALS,
-      catalog: { models: [], tag_groups: [], options: {}, audios: [], default_prompt: '' },
+      catalog: { models: [], tag_groups: [], tag_combos: [], options: {}, audios: [], default_prompt: '' },
       points: {},
       quote: {},
       form: {
         prompt: '',
         tag_ids: [],
+        combo_id: '',
         duration: '',
         aspect: '',
         clarity: '',
-        with_audio: false,
-        audio_mode: '',
+        with_audio: true,
+        audio_mode: 'auto',
         audio_id: '',
         cover_title: '',
         cover_subtitle: '',
@@ -374,6 +393,7 @@ export default {
       },
       selectedImages: [],
       promptOpen: false,
+      visualDetailOpen: false,
       visualTab: 'camera',
       submitting: false,
       previewId: '',
@@ -424,6 +444,12 @@ export default {
     visualGroups() {
       return (this.catalog.tag_groups || []).filter((item) => item.code !== 'audio')
     },
+    tagCombos() {
+      return resolveTagCombos(this.catalog)
+    },
+    showVisualDetail() {
+      return !this.tagCombos.length || this.visualDetailOpen
+    },
     activeVisualGroup() {
       return this.visualGroups.find((item) => item.code === this.visualTab) || this.visualGroups[0] || null
     },
@@ -462,6 +488,10 @@ export default {
   watch: {
     'form.duration'() {
       this.refreshQuote()
+    },
+    'selectedImages.length'(count) {
+      const next = durationForImageCount(this.options.duration, count)
+      if (next) this.form.duration = next
     },
     'form.clarity'() {
       this.refreshQuote()
@@ -570,6 +600,7 @@ export default {
         ...this.form,
         prompt: draft.prompt || this.form.prompt,
         tag_ids: [...(draft.tag_ids || [])],
+        combo_id: '',
         duration: this.optionValue(this.options.duration, draft.duration),
         aspect: this.optionValue(this.options.aspect, draft.aspect),
         clarity: this.optionValue(this.options.clarity, draft.clarity),
@@ -591,6 +622,8 @@ export default {
       }
       this.insertedPrompts = inserted
       this.selectedImages = images
+      this.form.duration = this.optionValue(this.options.duration, draft.duration)
+      this.syncComboId()
       this.promptOpen = Boolean(String(draft.prompt || '').trim())
       this.$emit('reuse-applied')
       this.refreshQuote()
@@ -654,6 +687,60 @@ export default {
       }
       if (this.form.cover_image_id === id) this.form.cover_image_id = ''
     },
+    visualTagsById() {
+      const map = new Map()
+      for (const group of this.visualGroups) {
+        for (const tag of group.tags || []) map.set(tag.id, tag)
+      }
+      return map
+    },
+    tagComboSelected(combo) {
+      const ids = combo.tag_ids || []
+      const visualIds = this.visualTagsById()
+      const selected = this.form.tag_ids.filter((id) => visualIds.has(id))
+      return ids.length > 0 && selected.length === ids.length && ids.every((id) => selected.includes(id))
+    },
+    syncComboId() {
+      const found = this.tagCombos.find((combo) => this.tagComboSelected(combo))
+      this.form.combo_id = found ? found.id : ''
+    },
+    replaceVisualTags(tags) {
+      const visualIds = [...this.visualTagsById().keys()]
+      this.form.tag_ids = this.form.tag_ids.filter((id) => !visualIds.includes(id))
+      let prompt = this.form.prompt
+      const inserted = { ...this.insertedPrompts }
+      visualIds.forEach((id) => {
+        const sentence = inserted[id]
+        if (sentence && prompt.includes(sentence)) {
+          prompt = prompt.replace(sentence, '').replace(/\n{3,}/g, '\n\n')
+        }
+        delete inserted[id]
+      })
+      tags.forEach((tag) => {
+        this.form.tag_ids = [...this.form.tag_ids, tag.id]
+        if (tag.prompt_text) {
+          prompt = `${prompt.trim()}\n${tag.prompt_text}`.trim()
+          inserted[tag.id] = tag.prompt_text
+        }
+      })
+      this.insertedPrompts = inserted
+      this.form.prompt = prompt.trim()
+      this.syncComboId()
+    },
+    applyTagCombo(combo) {
+      if (this.tagComboSelected(combo)) {
+        this.replaceVisualTags([])
+        return
+      }
+      const tagsById = this.visualTagsById()
+      const tags = (combo.tag_ids || []).map((id) => tagsById.get(id)).filter(Boolean)
+      if (!tags.length) return
+      this.replaceVisualTags(tags)
+    },
+    toggleVisualDetail() {
+      this.visualDetailOpen = !this.visualDetailOpen
+      this.promptOpen = this.visualDetailOpen
+    },
     clearPrompt() {
       this.clearVisualTags()
       this.form.prompt = ''
@@ -667,6 +754,7 @@ export default {
       })
       this.form.prompt = prompt
       this.form.tag_ids = []
+      this.form.combo_id = ''
       this.insertedPrompts = {}
     },
     toggleTag(group, tag) {
@@ -695,6 +783,7 @@ export default {
         }
       }
       this.form.prompt = prompt.trim()
+      this.syncComboId()
       const next = groups[index + 1]
       // 首次点选当前组：自动切到下一组；后面组已选过则不打断用户
       if (!removing && next && !laterSelected) this.visualTab = next.code

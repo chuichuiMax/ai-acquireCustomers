@@ -6,6 +6,7 @@ import {
   buildVideoReuseDraft,
   canSubmitVideo,
   defaultVideoModelId,
+  durationForImageCount,
   quoteVideoPoints,
   formatVideoElapsed,
   formatVideoPoints,
@@ -15,6 +16,7 @@ import {
   isVideoCoverBusy,
   isVideoCoverReady,
   mergeProductionRecords,
+  resolveTagCombos,
   resolveVideoAudioMode,
   sameVideoMedia,
   subtitleSegmentLimit,
@@ -27,6 +29,21 @@ import {
   videoSpecParts,
   videoStatusLabel
 } from '../utils/mp-video-form.mjs'
+
+test('duration follows image count at 3 seconds each', () => {
+  const options = [
+    { value: '3', is_default: false },
+    { value: '5', is_default: true },
+    { value: '8' },
+    { value: '10' },
+    { value: '15' },
+    { value: '25' }
+  ]
+  assert.equal(durationForImageCount(options, 0), '5')
+  assert.equal(durationForImageCount(options, 3), '10')
+  assert.equal(durationForImageCount(options, 6), '25')
+  assert.equal(durationForImageCount(options.slice(0, 5), 6), '15')
+})
 
 test('video quote uses the model rate per second', () => {
   const catalog = {
@@ -200,6 +217,7 @@ test('buildVideoCreatePayload uses silent model and cover fallback', () => {
       audio_mode: 'library',
       audio_id: 'audio-1',
       tag_ids: ['tag-1'],
+      combo_id: 'combo-1',
       cover_image_id: ''
     },
     images: [
@@ -219,6 +237,7 @@ test('buildVideoCreatePayload uses silent model and cover fallback', () => {
   assert.equal(payload.audio_id, 'audio-1')
   assert.equal(payload.subtitle_enabled, false)
   assert.deepEqual(payload.subtitle_lines, [])
+  assert.equal(payload.combo_id, 'combo-1')
 })
 
 test('subtitle helpers keep one handwritten line per ready image', () => {
@@ -351,6 +370,23 @@ test('video record headline, specs, size and reuse draft follow the production c
   assert.deepEqual(draft.images, [])
   assert.equal(draft.with_audio, false)
   assert.equal(draft.audio_mode, '')
+})
+
+test('resolveTagCombos uses catalog combos and otherwise builds the PC default styles', () => {
+  const remote = [{ id: 'vcombo_1', name: '自定义风格', tag_ids: ['t1'] }]
+  assert.deepEqual(resolveTagCombos({ tag_combos: remote, tag_groups: [] }), remote)
+
+  const groups = [
+    { code: 'camera', tags: [{ id: 'c1', name: '镜头缓慢推近' }, { id: 'c2', name: '平稳横移' }, { id: 'c3', name: '轻微环绕' }, { id: 'c4', name: '俯拍缓慢下降' }, { id: 'c5', name: '手持微晃' }, { id: 'c6', name: '低角度跟拍' }] },
+    { code: 'rhythm', tags: [{ id: 'r1', name: '渐快收尾' }, { id: 'r2', name: '节奏轻快' }, { id: 'r3', name: '一镜到底' }, { id: 'r4', name: '快切卡点' }] },
+    { code: 'light', tags: [{ id: 'l1', name: '清晨柔光' }, { id: 'l2', name: '暖色夕照' }, { id: 'l3', name: '逆光轮廓' }, { id: 'l4', name: '明暗对比' }] },
+    { code: 'mood', tags: [{ id: 'm1', name: '温馨居家' }, { id: 'm2', name: '高级质感' }, { id: 'm3', name: '电影感' }, { id: 'm4', name: '极简克制' }] }
+  ]
+  const combos = resolveTagCombos({ tag_groups: groups })
+  assert.deepEqual(combos.map((item) => item.name), ['晨光治愈', '暖调高级', '电影叙事', '极简艺术', '沉浸纪实', '动感卡点'])
+  assert.deepEqual(combos[0].tag_ids, ['c1', 'r1', 'l1', 'm1'])
+  assert.deepEqual(combos[2].tag_ids, ['c2', 'r3', 'r1', 'l3', 'm3'])
+  assert.equal(resolveTagCombos({ tag_groups: [{ code: 'camera', tags: [{ id: 'c1', name: '镜头缓慢推近' }] }] }).length, 0)
 })
 
 test('buildVideoReuseDraft keeps AI auto audio mode', () => {

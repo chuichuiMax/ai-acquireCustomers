@@ -46,9 +46,9 @@
         <text class="section-title">画面描述</text>
         <text class="prompt">{{ prompt }}</text>
       </view>
-      <view v-if="job.subtitle" class="card">
+      <view v-if="showsSubtitle" class="card">
         <text class="section-title">字幕</text>
-        <text v-if="!job.subtitle.enabled" class="prompt">未生成字幕</text>
+        <text v-if="subtitleSkipReason" class="prompt">{{ subtitleSkipReason }}</text>
         <text v-else class="subtitle-line">{{ subtitlePreviewText }}</text>
       </view>
 
@@ -181,6 +181,15 @@ export default {
       if (lines.length) return lines.map((line, index) => `${index + 1}. ${line}`).join(' · ')
       const text = String(subtitle.text || '').trim()
       return text || '暂无'
+    },
+    subtitleSkipReason() {
+      const subtitle = (this.job && this.job.subtitle) || {}
+      if (subtitle.enabled) return ''
+      return String(subtitle.skip_reason || '').trim()
+    },
+    showsSubtitle() {
+      const subtitle = this.job && this.job.subtitle
+      return Boolean(subtitle && (subtitle.enabled || this.subtitleSkipReason))
     },
     specs() {
       const options = (this.job && (this.job.options || (this.job.request && this.job.request.options))) || {}

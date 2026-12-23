@@ -17,7 +17,9 @@ const CONTENT_TYPE_TO_CODE = {
   装修知识科普: 'CT06',
   知识科普: 'CT06',
   人设自荐: 'CT07',
-  装修人设自荐: 'CT07'
+  装修人设自荐: 'CT07',
+  开工: 'CT08',
+  开工记录: 'CT08'
 }
 const STAGE_CRAFT_TOPICS = {
   水电阶段: '水电施工与隐蔽验收',

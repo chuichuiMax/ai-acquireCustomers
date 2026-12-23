@@ -34,6 +34,11 @@ const STYLE_CATALOG = {
     label: '靠谱项目经理',
     description: '务实真诚，深耕家装行业多年的项目经理，不玩套路，只讲落地'
   },
+  '楼盘&户型信息 +新房开工': {
+    value: '楼盘&户型信息 +新房开工',
+    label: '楼盘&户型信息 +新房开工',
+    description: '结合楼盘和户型信息写新房开工现场笔记'
+  },
   理性设计师: {
     value: '理性设计师',
     label: '理性设计师',
@@ -51,7 +56,9 @@ const STYLES_BY_TYPE_NAME = {
   装修知识科普: ['专业干货型', '实景案例拆解型', '极简美学设计型'],
   知识科普: ['专业干货型', '实景案例拆解型', '极简美学设计型'],
   人设自荐: ['靠谱项目经理', '理性设计师'],
-  装修人设自荐: ['靠谱项目经理', '理性设计师']
+  装修人设自荐: ['靠谱项目经理', '理性设计师'],
+  开工: ['楼盘&户型信息 +新房开工'],
+  开工记录: ['楼盘&户型信息 +新房开工']
 }
 
 const stylesFromKeys = (keys = []) => keys.map((key) => STYLE_CATALOG[key]).filter(Boolean)
@@ -64,7 +71,8 @@ export const creativeStylesForContentType = (contentTypeCode, contentTypeName = 
   const codeFallbackName = {
     CT01: '装修案例分享',
     CT02: '装修报价清单',
-    CT07: '人设自荐'
+    CT07: '人设自荐',
+    CT08: '开工'
   }[contentTypeCode]
   if (codeFallbackName) {
     return stylesFromKeys(STYLES_BY_TYPE_NAME[codeFallbackName])
