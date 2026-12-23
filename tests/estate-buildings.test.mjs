@@ -3,6 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 
 import { BUILDING_SEED } from '../utils/admin-platform-seed.mjs'
+import { buildingSpecLine } from '../utils/admin-platform-buildings.mjs'
 import {
   ESTATE_BUILDING_PAGE_SIZE,
   findEstateBuilding,
@@ -21,6 +22,18 @@ test('normalizeEstateBuildingRow maps API sale status', () => {
   })
   assert.equal(row.saleStatus, '停售')
   assert.equal(row.pricePerSqm, '5800')
+})
+
+test('normalizeEstateBuildingRow reads detailProfile saleStatus', () => {
+  const row = normalizeEstateBuildingRow({
+    id: 'uuid-2',
+    name: '中建 · 和悦宸光',
+    detailProfile: { saleStatus: '售完' },
+    areaRange: '建面130-150㎡',
+    layout: '3,4居'
+  })
+  assert.equal(row.saleStatus, '售完')
+  assert.equal(buildingSpecLine(row), '建面130-150㎡')
 })
 
 test('findEstateBuilding matches string ids', () => {

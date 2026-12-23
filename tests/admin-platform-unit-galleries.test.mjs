@@ -6,7 +6,15 @@ import {
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   UNIT_GALLERY_FOLDER_TABS,
+  UNIT_GALLERY_SCHEMES,
+  normalizeUnitGalleryScheme,
+  unitGalleryFolderId,
+  unitGallerySchemeOf,
+  unitGallerySchemeGroups,
+  unitGallerySchemesWithTabItems,
+  UNIT_GALLERY_SCHEME_ALL,
   nextUnitGallerySpaceFileNames,
+  renumberUnitGalleryImageNames,
   parseUnitGallerySpaceSequence,
   unitGalleryMaterialNeedsSpace,
   unitGalleriesForBuilding,
@@ -64,6 +72,14 @@ test('nextUnitGallerySpaceFileNames increments per space and material type', () 
     count: 2
   })
   assert.deepEqual(names, ['客厅3', '客厅4'])
+  const perScheme = nextUnitGallerySpaceFileNames({
+    space: '客厅',
+    materialType: '毛坯图',
+    existingRows: existing,
+    count: 1,
+    scheme: '方案C'
+  })
+  assert.deepEqual(perScheme, ['客厅1'])
   const effectNames = nextUnitGallerySpaceFileNames({
     space: '客厅',
     materialType: '效果图',
@@ -71,6 +87,28 @@ test('nextUnitGallerySpaceFileNames increments per space and material type', () 
     count: 2
   })
   assert.deepEqual(effectNames, ['客厅2', '客厅3'])
+})
+
+test('scheme filter lists 全部 plus schemes that have items in tab', () => {
+  const images = [
+    { materialType: '毛坯图', scheme: '方案A', name: '客厅1' },
+    { materialType: '毛坯图', scheme: '方案C', name: '客厅1' },
+    { materialType: '效果图', scheme: '方案B', name: '客厅1' }
+  ]
+  const schemes = unitGallerySchemesWithTabItems(images, '毛坯图')
+  assert.deepEqual(schemes, ['方案A', '方案C'])
+  const groups = unitGallerySchemeGroups(images, '毛坯图', UNIT_GALLERY_SCHEME_ALL)
+  assert.equal(groups.length, 2)
+})
+
+test('renumberUnitGalleryImageNames resets sequence per scheme', () => {
+  const rows = [
+    { id: '1', folderId: 'f1', scheme: '方案A', materialType: '毛坯图', space: '客厅', name: '客厅4' },
+    { id: '2', folderId: 'f1', scheme: '方案C', materialType: '毛坯图', space: '客厅', name: '客厅5' }
+  ]
+  const next = renumberUnitGalleryImageNames(rows)
+  assert.equal(next.find((r) => r.id === '1').name, '客厅1')
+  assert.equal(next.find((r) => r.id === '2').name, '客厅1')
 })
 
 test('floor plan uploads use 平面1 prefix without space', () => {
@@ -86,6 +124,14 @@ test('floor plan uploads use 平面1 prefix without space', () => {
     count: 1
   })
   assert.deepEqual(names, ['平面3'])
+})
+
+test('unit gallery schemes A–J with legacy default', () => {
+  assert.equal(UNIT_GALLERY_SCHEMES.length, 10)
+  assert.equal(UNIT_GALLERY_SCHEMES[0], '方案A')
+  assert.equal(normalizeUnitGalleryScheme('方案J'), '方案J')
+  assert.equal(unitGallerySchemeOf({}), '方案A')
+  assert.equal(unitGalleryFolderId('b1', 'u9'), 'ug-b1-u9')
 })
 
 test('unitGalleryMaterialNeedsSpace only for rough and effect photos', () => {

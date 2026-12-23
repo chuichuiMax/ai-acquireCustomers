@@ -302,9 +302,9 @@ export default {
   border-bottom: 2px solid transparent;
 }
 .phase-tab.active {
-  color: #8b4a32;
+  color: #be2d22;
   font-weight: 600;
-  border-bottom-color: #8b4a32;
+  border-bottom-color: #be2d22;
 }
 .list-meta {
   display: flex;
@@ -393,7 +393,7 @@ export default {
   display: flex;
   align-items: center;
   gap: 4px;
-  color: #8b4a32;
+  color: #be2d22;
   font-size: 13px;
 }
 .phone-icon {
@@ -417,12 +417,12 @@ export default {
   border: none;
 }
 .btn.primary {
-  background: #8b4a32;
   color: #fff;
+  background: linear-gradient(135deg, #d04a3f, #be2d22);
 }
 .btn.outline {
   background: #fff;
-  color: #8b4a32;
-  border: 1px solid #c9a48e;
+  color: #be2d22;
+  border: 1px solid #e8c4c0;
 }
 </style>

@@ -21,6 +21,18 @@
         >{{ tab }}</text>
       </view>
 
+      <scroll-view scroll-x class="scheme-filter-scroll" :show-scrollbar="false" :enable-flex="true">
+        <view class="scheme-filter-chips">
+          <text
+            v-for="scheme in schemeFilterOptions"
+            :key="scheme"
+            class="scheme-filter-chip"
+            :class="{ active: activeScheme === scheme }"
+            @click="selectViewScheme(scheme)"
+          >{{ scheme }}</text>
+        </view>
+      </scroll-view>
+
       <view class="select-card">
         <text class="select-line">{{ addressLine }}</text>
         <text v-if="unitLabel" class="select-sub">{{ unitLabel }}</text>
@@ -37,8 +49,14 @@
         </view>
       </view>
 
-      <view v-if="visibleImages.length" class="photo-grid">
-        <view v-for="item in visibleImages" :key="item.id" class="photo-card">
+      <block v-if="schemeGroups.length">
+        <view v-for="group in schemeGroups" :key="group.scheme" class="scheme-section">
+          <view v-if="showSchemeGroupTitles" class="scheme-bar">
+            <view class="scheme-mark" />
+            <text class="scheme-title">{{ group.scheme }}</text>
+          </view>
+          <view class="photo-grid">
+            <view v-for="item in group.items" :key="item.id" class="photo-card">
           <view class="photo-frame" @click="onPhotoFrameClick(item)">
             <view
               v-if="isRoamingItem(item)"
@@ -99,8 +117,10 @@
           <text v-if="isRoamingItem(item) && item.remark" class="photo-roam-remark">{{ item.remark }}</text>
           <text class="photo-meta">上传时间：{{ item.uploadedAt || '—' }}</text>
           <text v-if="showSpaceTag(item)" class="photo-tag">{{ spaceTag(item) }}</text>
+            </view>
+          </view>
         </view>
-      </view>
+      </block>
       <view v-else class="empty">
         <text>当前分类还没有素材</text>
       </view>
@@ -126,6 +146,13 @@
     <view v-if="uploadOpen" class="modal-mask" @click="closeUpload">
       <view class="modal-sheet upload-sheet" @click.stop>
         <text class="modal-title">上传图片</text>
+        <view class="form-row scheme-form-row" @click="openSchemePicker('upload')">
+          <text class="scheme-row-label required">请选择方案</text>
+          <view class="scheme-picker-box">
+            <text class="scheme-picker-box-value">{{ uploadScheme }}</text>
+            <text class="scheme-picker-arrow">▾</text>
+          </view>
+        </view>
         <view class="form-row">
           <text class="form-label">楼盘详细地址</text>
           <text class="form-static">{{ addressLine }}</text>
@@ -219,6 +246,27 @@
       </view>
     </view>
 
+    <view v-if="schemePickerOpen" class="modal-mask" @click="closeSchemePicker">
+      <view class="modal-sheet scheme-sheet" @click.stop>
+        <text class="modal-title">请选择方案</text>
+        <text class="scheme-sheet-hint">
+          {{ schemePickerTarget === 'upload' ? `上传默认${DEFAULT_UNIT_GALLERY_SCHEME}` : '默认查看全部，仅展示有素材的方案' }}
+        </text>
+        <view class="scheme-list">
+          <view
+            v-for="scheme in schemePickerList"
+            :key="scheme"
+            class="scheme-option"
+            @click="pickScheme(scheme)"
+          >
+            <text class="scheme-option-text" :class="{ active: schemePickerValue === scheme }">{{ scheme }}</text>
+            <text v-if="schemePickerValue === scheme" class="scheme-option-check">✓</text>
+          </view>
+        </view>
+        <view class="btn btn-ghost scheme-cancel" @click="closeSchemePicker">取消</view>
+      </view>
+    </view>
+
     <view v-if="videoPlayerOpen" class="video-player-mask" @click="closeVideoPlayer">
       <video
         v-if="videoPlayerSrc"
@@ -252,7 +300,16 @@ import { exportAdminPlatformBundle, syncAdminPlatformBundle } from '../../utils/
 import { markCaseSystemReturn, openCaseSystemPage } from '../../utils/share-entry.mjs'
 import {
   UNIT_GALLERY_FOLDER_TABS,
+  UNIT_GALLERY_MATERIAL_TABS,
+  UNIT_GALLERY_SCHEMES,
+  DEFAULT_UNIT_GALLERY_SCHEME,
+  UNIT_GALLERY_SCHEME_ALL,
   UNIT_GALLERY_SPACES,
+  normalizeUnitGalleryScheme,
+  normalizeUnitGalleryViewScheme,
+  unitGallerySchemeGroups,
+  unitGallerySchemesWithTabItems,
+  ensureUnitGalleryFolderForPlan,
   unitGalleryMaterialNeedsSpace,
   appendUnitGalleryImages,
   buildUnitGallerySharePayload,
@@ -301,6 +358,13 @@ export default {
       images: [],
       links: [],
       activeTab: '毛坯图',
+      activeScheme: UNIT_GALLERY_SCHEME_ALL,
+      uploadScheme: DEFAULT_UNIT_GALLERY_SCHEME,
+      schemePickerOpen: false,
+      schemePickerTarget: 'view',
+      schemePickerValue: UNIT_GALLERY_SCHEME_ALL,
+      DEFAULT_UNIT_GALLERY_SCHEME,
+      UNIT_GALLERY_SCHEME_ALL,
       materialTabs: UNIT_GALLERY_FOLDER_TABS,
       selectedIds: [],
       uploadOpen: false,
@@ -338,8 +402,21 @@ export default {
     addressLine() {
       return formatUnitGalleryAddressLine(this.building || {}, this.folder || {})
     },
+    schemeGroups() {
+      return unitGallerySchemeGroups(this.images, this.activeTab, this.activeScheme)
+    },
     visibleImages() {
-      return this.images.filter((item) => item.materialType === this.activeTab)
+      return this.schemeGroups.flatMap((group) => group.items)
+    },
+    schemeFilterOptions() {
+      return [UNIT_GALLERY_SCHEME_ALL, ...unitGallerySchemesWithTabItems(this.images, this.activeTab)]
+    },
+    schemePickerList() {
+      if (this.schemePickerTarget === 'upload') return UNIT_GALLERY_SCHEMES
+      return this.schemeFilterOptions
+    },
+    showSchemeGroupTitles() {
+      return this.activeScheme === UNIT_GALLERY_SCHEME_ALL
     },
     modalNeedsSpace() {
       return unitGalleryMaterialNeedsSpace(this.uploadMaterialType)
@@ -365,9 +442,14 @@ export default {
     },
   },
   async onLoad(options) {
-    const folderId = options && options.folderId != null ? String(options.folderId) : ''
+    let folderId = options && options.folderId != null ? String(options.folderId) : ''
     const buildingId = options && options.id != null ? String(options.id) : ''
+    const unitId = options && options.unitId ? decodeURIComponent(String(options.unitId)) : ''
+    const tabRaw = options && options.tab ? decodeURIComponent(String(options.tab)) : ''
+    const schemeRaw = options && options.scheme ? decodeURIComponent(String(options.scheme)) : ''
     this.unitLabel = options && options.unitLabel ? decodeURIComponent(String(options.unitLabel)) : ''
+    if (UNIT_GALLERY_MATERIAL_TABS.includes(tabRaw)) this.activeTab = tabRaw
+    this.activeScheme = normalizeUnitGalleryViewScheme(schemeRaw)
     try {
       await syncAdminPlatformBundle(
         () => mpAdminPlatformApi.getBundle(),
@@ -377,6 +459,12 @@ export default {
       /* 仍可读本地缓存 */
     }
     await this.loadBuilding(buildingId)
+    if (!folderId && unitId && this.building) {
+      const plans = Array.isArray(this.building.floorPlans) ? this.building.floorPlans : []
+      const unit = plans.find((row) => String(row.id) === unitId) || { id: unitId }
+      const folder = ensureUnitGalleryFolderForPlan(this.building, unit)
+      if (folder) folderId = String(folder.id)
+    }
     this.folder = findUnitGalleryFolder(folderId)
     this.folderLoading = false
     try {
@@ -438,6 +526,7 @@ export default {
         /* 使用本地缓存 */
       }
       this.images = unitGalleryImagesForFolder(this.folder.id)
+      this.ensureActiveSchemeValid()
       const visible = new Set(this.visibleImages.map((row) => row.id))
       this.selectedIds = this.selectedIds.filter((id) => visible.has(id))
     },
@@ -451,9 +540,17 @@ export default {
       }
       this.links = unitGalleryLinksForFolder(this.folder.id)
     },
+    ensureActiveSchemeValid() {
+      if (this.activeScheme === UNIT_GALLERY_SCHEME_ALL) return
+      const schemes = unitGallerySchemesWithTabItems(this.images, this.activeTab)
+      if (!schemes.includes(this.activeScheme)) {
+        this.activeScheme = UNIT_GALLERY_SCHEME_ALL
+      }
+    },
     switchTab(tab) {
       this.activeTab = tab
       this.selectedIds = []
+      this.ensureActiveSchemeValid()
     },
     fileLabel(item) {
       return unitImageFileLabel(item)
@@ -686,10 +783,39 @@ export default {
         this.linkSaving = false
       }
     },
+    openSchemePicker(target = 'view') {
+      this.schemePickerTarget = target
+      this.schemePickerValue =
+        target === 'upload'
+          ? normalizeUnitGalleryScheme(this.uploadScheme)
+          : normalizeUnitGalleryViewScheme(this.activeScheme)
+      this.schemePickerOpen = true
+    },
+    closeSchemePicker() {
+      this.schemePickerOpen = false
+    },
+    selectViewScheme(scheme) {
+      const next = normalizeUnitGalleryViewScheme(scheme)
+      if (next === this.activeScheme) return
+      this.activeScheme = next
+      this.selectedIds = []
+    },
+    pickScheme(scheme) {
+      if (this.schemePickerTarget === 'upload') {
+        this.uploadScheme = normalizeUnitGalleryScheme(scheme)
+      } else {
+        this.selectViewScheme(scheme)
+      }
+      this.schemePickerOpen = false
+    },
     openUpload() {
       this.uploadSlots = []
       this.uploadSpace = '客厅'
       this.uploadMaterialType = this.activeTab
+      this.uploadScheme =
+        this.activeScheme === UNIT_GALLERY_SCHEME_ALL
+          ? DEFAULT_UNIT_GALLERY_SCHEME
+          : this.activeScheme
       this.roamLinkUrl = ''
       this.roamRemark = ''
       this.uploadOpen = true
@@ -835,11 +961,13 @@ export default {
       if (this.uploading) return
       this.uploading = true
       try {
+        const scheme = normalizeUnitGalleryScheme(this.uploadScheme)
         const [name] = nextUnitGallerySpaceFileNames({
           space: '',
           materialType: this.uploadMaterialType,
           existingRows: this.images,
-          count: 1
+          count: 1,
+          scheme
         })
         const remark = String(this.roamRemark || '').trim().slice(0, 200)
         appendUnitGalleryImages([
@@ -848,6 +976,7 @@ export default {
             folderId: this.folder.id,
             buildingId: this.building.id,
             materialType: this.uploadMaterialType,
+            scheme: normalizeUnitGalleryScheme(this.uploadScheme),
             space: '',
             name: name || `${this.uploadMaterialType}1`,
             url: normalized,
@@ -890,11 +1019,13 @@ export default {
       this.uploading = true
       const created = []
       const space = unitGalleryMaterialNeedsSpace(this.uploadMaterialType) ? this.uploadSpace : ''
+      const scheme = normalizeUnitGalleryScheme(this.uploadScheme)
       const uploadNames = nextUnitGallerySpaceFileNames({
         space,
         materialType: this.uploadMaterialType,
         existingRows: this.images,
-        count: paths.length
+        count: paths.length,
+        scheme
       })
       try {
         for (let i = 0; i < paths.length; i += 1) {
@@ -913,6 +1044,7 @@ export default {
             folderId: this.folder.id,
             buildingId: this.building.id,
             materialType: this.uploadMaterialType,
+            scheme: normalizeUnitGalleryScheme(this.uploadScheme),
             space,
             name: uploadNames[i],
             url,
@@ -1142,6 +1274,131 @@ export default {
   background: #f5f5f5;
   border-radius: 10px;
 }
+.scheme-filter-scroll {
+  width: 100%;
+  margin-bottom: 12px;
+  white-space: nowrap;
+}
+.scheme-filter-chips {
+  display: inline-flex;
+  flex-direction: row;
+  gap: 8px;
+  padding: 0 16px 4px;
+}
+.scheme-filter-chip {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 16px;
+  font-size: 13px;
+  color: #666;
+  background: #f0f0f0;
+  border: 1px solid transparent;
+}
+.scheme-filter-chip.active {
+  color: #c42b2b;
+  background: #fff;
+  border-color: #e8b4b0;
+  font-weight: 600;
+}
+.scheme-section {
+  margin-bottom: 20px;
+}
+.scheme-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 12px;
+}
+.scheme-mark {
+  width: 4px;
+  height: 16px;
+  border-radius: 2px;
+  background: #24839a;
+}
+.scheme-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #222;
+}
+.scheme-switch {
+  margin-left: auto;
+  font-size: 13px;
+  color: #24839a;
+}
+.scheme-sheet-hint {
+  display: block;
+  margin: 4px 0 12px;
+  font-size: 12px;
+  color: #999;
+  text-align: center;
+}
+.scheme-list {
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+.scheme-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 8px;
+  border-bottom: 1px solid #f0f0f0;
+}
+.scheme-option-text.active {
+  color: #c42b2b;
+  font-weight: 600;
+}
+.scheme-option-check {
+  color: #c42b2b;
+  font-size: 14px;
+}
+.scheme-cancel {
+  width: 100%;
+}
+.scheme-form-row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.scheme-row-label {
+  flex-shrink: 0;
+  font-size: 14px;
+  color: #333;
+  line-height: 1.35;
+}
+.scheme-row-label.required::before {
+  content: '*';
+  color: #e85c4a;
+  margin-right: 2px;
+}
+.scheme-picker-box {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: #ebecef;
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+.scheme-picker-box-value {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #333;
+}
+.scheme-picker-arrow {
+  flex-shrink: 0;
+  margin-left: 8px;
+  font-size: 12px;
+  color: #999;
+  line-height: 1;
+}
+
 .select-card {
   margin: 10px 12px 0;
   padding: 12px 14px;

@@ -13,6 +13,7 @@
  * *PC 动态配图为 sessionStorage；小程序为 uni.storage，键名一致便于 bundle 同步。
  * 打包/解包见 `admin-platform-pc-bundle.mjs`。
  */
+import { buildingListAreaRange, buildingListSaleStatus } from './admin-platform-buildings.mjs'
 import {
   BUILDING_NEWS_SEED,
   BUILDING_SEED,
@@ -92,9 +93,9 @@ export function normalizeBuildingRow(row = {}) {
     city: row.city || '长沙市',
     district: row.district || '—',
     propertyKind: row.propertyKind || '住宅',
-    saleStatus: row.enabled === false ? '停售' : row.saleStatus || '在售',
-    areaRange: row.areaRange || '建面130-150㎡',
-    layout: row.layout || '3,4居'
+    saleStatus: buildingListSaleStatus(row),
+    areaRange: buildingListAreaRange(row),
+    layout: row.layout || ''
   }
 }
 

@@ -45,12 +45,9 @@ function clientPaginateResponse(data, page, pageSize) {
 
 export function normalizeEstateBuildingRow(row = {}) {
   return normalizeBuildingRow({
+    ...row,
     propertyKind: row.propertyKind || '住宅',
-    saleStatus: row.saleStatus || (row.enabled === false ? '停售' : '在售'),
-    handover: row.handover || '',
-    areaRange: row.areaRange || '',
-    layout: row.layout || '',
-    ...row
+    handover: row.handover || ''
   })
 }
 

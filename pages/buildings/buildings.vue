@@ -45,8 +45,13 @@
       <view v-for="item in items" :key="item.id" class="building-card" @click="openDetail(item)">
         <view class="card-top">
           <view class="thumb">
-            <image class="thumb-img" src="/static/hirun-logo.png" mode="aspectFill" />
-            <text class="sale-badge">{{ item.saleStatus || '在售' }}</text>
+            <image
+              class="thumb-img"
+              :class="{ 'thumb-img--plan': buildingListThumbSrc(item) }"
+              :src="buildingListThumbSrc(item) || '/static/hirun-logo.png'"
+              mode="aspectFill"
+            />
+            <text class="sale-badge">{{ buildingListSaleStatus(item) }}</text>
           </view>
           <view class="top-main">
             <view class="title-row">
@@ -162,8 +167,10 @@ import {
   BUILDING_TYPE_OPTIONS,
   buildingDistrictAddressLine,
   buildingListDeliveryTimeLine,
+  buildingListMasterPlanThumb,
   buildingPhaseTotal,
   buildingSecondaryTags,
+  buildingListSaleStatus,
   buildingSpecLine
 } from '../../utils/admin-platform-buildings.mjs'
 import { buildingDistrictFilterOptions } from '../../utils/hunan-region-tree.mjs'
@@ -176,6 +183,7 @@ import {
   mergeEstateBuildings
 } from '../../utils/estate-buildings.mjs'
 import { showEstateManagerPhone } from '../../utils/estate-manager-contact.mjs'
+import { BASE_URL } from '../../config'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -322,9 +330,13 @@ export default {
         this.loadingMore = false
       }
     },
+    buildingListSaleStatus,
     buildingSpecLine,
     buildingDistrictAddressLine,
     buildingListDeliveryTimeLine,
+    buildingListThumbSrc(item) {
+      return buildingListMasterPlanThumb(item, BASE_URL) || ''
+    },
     secondaryTags: buildingSecondaryTags,
     phaseFlex(row) {
       const { design, building, done, total } = buildingPhaseTotal(row)
@@ -487,6 +499,7 @@ export default {
   background: #ebe6e1;
 }
 .thumb-img { width: 100%; height: 100%; opacity: 0.55; }
+.thumb-img--plan { opacity: 1; }
 .sale-badge {
   position: absolute;
   left: 6px;

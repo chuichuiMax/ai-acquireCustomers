@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   normalizeFloorPlanUnit,
   resolveAdminPublicAsset,
+  unitBedroomLabel,
   unitCardTitle,
   unitsForBuilding
 } from '../utils/admin-platform-buildings.mjs'
@@ -34,9 +35,14 @@ test('unitsForBuilding prefers API floorPlans over generic seed', () => {
   assert.ok(units[0].image.includes('/public/estate-huxing/'))
 })
 
-test('unitCardTitle formats area line like 建面30平户型', () => {
-  assert.equal(unitCardTitle({ area: '30㎡ (建面)', title: '户型图' }), '建面30平户型')
+test('unitCardTitle formats area line like 建面30㎡户型', () => {
+  assert.equal(unitCardTitle({ area: '30㎡ (建面)', title: '户型图' }), '建面30㎡户型')
   assert.equal(unitCardTitle({ title: '142平中户户型', area: '' }), '142平中户户型')
+})
+
+test('unitBedroomLabel hides generic 户型 label', () => {
+  assert.equal(unitBedroomLabel({ label: '四居' }), '四居')
+  assert.equal(unitBedroomLabel({ label: '户型' }), '')
 })
 
 test('normalizeFloorPlanUnit maps rooms to bedroom labels when API label is generic', () => {

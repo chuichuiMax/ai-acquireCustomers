@@ -11,7 +11,7 @@
       </view>
       <text class="hero-sub">{{ buildingHeroSubtitle(building) }}</text>
       <view class="hero-tags">
-        <text class="hero-tag primary">{{ building.saleStatus || '在售' }}</text>
+        <text class="hero-tag primary">{{ buildingListSaleStatus(building) }}</text>
         <text class="hero-tag">{{ building.propertyKind || '住宅' }}</text>
         <text v-if="building.attr" class="hero-tag">{{ building.attr }}</text>
       </view>
@@ -83,9 +83,9 @@
               class="unit-thumb-img"
               :src="unitThumbSrc(unit)"
               mode="aspectFill"
-              @click="previewUnitImage(unit)"
+              @click="openUnitMaterials(unit, '平面图')"
             />
-            <view v-else class="unit-plan-mock" @click="openUnitGallery(unit)" />
+            <view v-else class="unit-plan-mock" @click="openUnitMaterials(unit, '平面图')" />
             <text class="unit-status">{{ unit.status }}</text>
             <view
               v-if="unitThumbSrc(unit)"
@@ -95,12 +95,20 @@
               <text class="unit-zoom-label">放大</text>
             </view>
           </view>
-          <view class="unit-body" @click="openUnitGallery(unit)">
+          <view class="unit-body">
             <view class="unit-body-top">
               <text class="unit-title">{{ unitCardTitle(unit) }}</text>
-              <text v-if="unit.label" class="unit-room-pill">{{ unit.label }}</text>
+              <text v-if="unitBedroomLabel(unit)" class="unit-room-pill">{{ unitBedroomLabel(unit) }}</text>
             </view>
-            <text class="unit-chevron">›</text>
+            <view class="unit-material-grid">
+              <text
+                v-for="materialTab in unitMaterialTabs"
+                :key="materialTab"
+                class="unit-material-chip"
+                :class="{ filled: unitMaterialHasContent(unit, materialTab) }"
+                @click.stop="openUnitMaterials(unit, materialTab)"
+              >{{ materialTab }}</text>
+            </view>
           </view>
         </view>
       </view>
@@ -151,16 +159,27 @@
       </view>
 
       <view v-else-if="activeTab === '楼盘相册'" class="tab-panel album-panel">
-        <view class="album-subtabs">
-          <text
-            v-for="sub in albumSubTabs"
-            :key="sub"
-            class="album-subtab"
-            :class="{ active: albumSubTab === sub }"
-            @click="albumSubTab = sub"
-          >{{ sub }}</text>
-        </view>
-        <view class="album-frame">
+        <text v-if="!albumSubTabs.length" class="album-empty">暂无相册图片</text>
+        <scroll-view
+          v-else
+          scroll-x
+          class="album-subtabs-scroll"
+          :show-scrollbar="false"
+          :enable-flex="true"
+        >
+          <view class="album-subtabs">
+            <view
+              v-for="sub in albumSubTabs"
+              :key="sub"
+              class="album-subtab"
+              :class="{ active: albumSubTab === sub }"
+              @tap.stop="albumSubTab = sub"
+            >
+              <text class="album-subtab-text">{{ sub }}</text>
+            </view>
+          </view>
+        </scroll-view>
+        <view v-if="albumSubTabs.length" class="album-frame">
           <view v-if="albumSubTab === '总平面'" class="album-master-wrap">
             <image
               class="album-master"
@@ -202,13 +221,14 @@
         </view>
       </view>
 
-      <view v-else-if="activeTab === '整体产品方案'" class="tab-panel plan-panel">
-        <view v-if="!activePlan" class="plan-empty">暂未上传整体产品方案</view>
+      <view v-else-if="activeTab === earlyStageProductTab" class="tab-panel plan-panel">
+        <view v-if="!activePlan" class="plan-empty">暂未上传前期产品</view>
         <view v-else class="plan-card">
           <view class="plan-file-icon" :class="'plan-file-icon--' + planFileKind">
             <text class="plan-file-letter">{{ planFileKind }}</text>
           </view>
           <text class="plan-file-name">{{ activePlan.fileName }}</text>
+          <text class="plan-file-meta">产品类型：{{ earlyProductTypeLabel(activePlan) }}</text>
           <text class="plan-file-meta">上传人：{{ activePlan.uploader || '—' }}</text>
           <text class="plan-file-meta">上传时间：{{ activePlan.uploadedAt || '—' }}</text>
           <view v-if="activePlanFileEntries.length" class="plan-files">
@@ -230,7 +250,7 @@
           <input
             class="sweep-search-input"
             v-model="sweepKeyword"
-            placeholder="关键词：姓名/门牌/户型/填写人等"
+            placeholder="关键词：门牌/填写人等"
             confirm-type="search"
           />
         </view>
@@ -251,6 +271,9 @@
             >
               <view class="sweep-block-main">
                 <text class="sweep-block-title">{{ formatSweepBlockListTitle(block) }}</text>
+                <text v-if="formatSweepBlockMetaLine(block)" class="sweep-block-meta">
+                  {{ formatSweepBlockMetaLine(block) }}
+                </text>
                 <text v-if="formatSweepBlockRemarkLine(block)" class="sweep-block-remark">
                   {{ formatSweepBlockRemarkLine(block) }}
                 </text>
@@ -271,10 +294,7 @@
         >
           <view class="sweep-table">
             <view class="sweep-tr sweep-tr-head">
-              <text class="sweep-th col-layout">户型</text>
               <text class="sweep-th col-door">门牌号</text>
-              <text class="sweep-th col-name">姓名</text>
-              <text class="sweep-th col-area">面积(m²)</text>
               <view class="sweep-th-group">
                 <text class="sweep-th-group-title">选择的装修方式</text>
                 <view class="sweep-th-sub-row">
@@ -292,10 +312,7 @@
               class="sweep-tr sweep-tr-tap"
               @click="openSweepEdit(item)"
             >
-              <text class="sweep-td col-layout">{{ item.layout || '—' }}</text>
               <text class="sweep-td col-door">{{ sweepDoorDisplay(item.doorNo) }}</text>
-              <text class="sweep-td col-name">{{ item.customerName || '—' }}</text>
-              <text class="sweep-td col-area">{{ item.area || '—' }}</text>
               <text
                 v-for="col in sweepTableDecorColumns"
                 :key="`${item.id}-${col}`"
@@ -321,7 +338,7 @@
     </view>
 
   <view
-      v-if="activeTab === '整体产品方案' && activePlan"
+      v-if="activeTab === earlyStageProductTab && activePlan"
       class="plan-share-fab"
       @click="openPlanShare"
     >
@@ -364,11 +381,14 @@
 <script>
 import {
   buildingHeroSubtitle,
+  buildingListSaleStatus,
+  buildingMasterPlanAssetPath,
   buildingMasterPlanSrc,
   buildingProfile,
   resolveAdminPublicAsset,
   unitFilterCounts,
   unitImageSrc,
+  unitBedroomLabel,
   unitCardTitle,
   unitsForBuilding
 } from '../../utils/admin-platform-buildings.mjs'
@@ -401,8 +421,16 @@ import {
   sweepsForBuilding
 } from '../../utils/admin-platform-sweeps.mjs'
 import {
+  UNIT_GALLERY_MATERIAL_TABS,
+  UNIT_GALLERY_SCHEME_ALL,
+  ensureUnitGalleryFolderForPlan,
+  folderHasMaterialType,
+  unitGalleriesForBuilding
+} from '../../utils/admin-platform-unit-galleries.mjs'
+import {
   blocksForBuilding,
   formatSweepBlockListTitle,
+  formatSweepBlockMetaLine,
   formatSweepBlockRemarkLine
 } from '../../utils/building-sweep-blocks.mjs'
 import {
@@ -426,8 +454,10 @@ import {
   BUILDING_DETAIL_DEFAULT_TAB,
   BUILDING_DETAIL_TABS,
   BUILDING_LISTING_DYNAMICS_TAB,
+  EARLY_STAGE_PRODUCT_TAB,
   normalizeBuildingDetailTab
 } from '../../utils/building-detail-tabs.mjs'
+import { earlyProductTypeLabel } from '../../utils/early-stage-product.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -438,6 +468,7 @@ export default {
       profile: null,
       activeTab: BUILDING_DETAIL_DEFAULT_TAB,
       listingDynamicsTab: BUILDING_LISTING_DYNAMICS_TAB,
+      earlyStageProductTab: EARLY_STAGE_PRODUCT_TAB,
       detailTabs: BUILDING_DETAIL_TABS,
       unitFilter: '全部',
       units: [],
@@ -453,7 +484,8 @@ export default {
       sweepCardFields: SWEEP_CARD_FIELDS,
       sweepTableDecorColumns: SWEEP_TABLE_DECOR_COLUMNS,
       doorMaskEnabled: true,
-      _buildingId: ''
+      _buildingId: '',
+      unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS
     }
   },
   computed: {
@@ -473,7 +505,9 @@ export default {
       return photoAlbumFromBuilding(this.building)
     },
     albumSubTabs() {
-      return albumTabsFromPhotoAlbum(this.photoAlbum)
+      return albumTabsFromPhotoAlbum(this.photoAlbum, {
+        masterPlan: buildingMasterPlanAssetPath(this.building || {})
+      })
     },
     activeAlbumCategory() {
       return albumCategoryByName(this.photoAlbum, this.albumSubTab)
@@ -551,6 +585,14 @@ export default {
   watch: {
     activeTab(tab) {
       this.syncNavTitle(tab)
+    },
+    albumSubTabs: {
+      handler(tabs) {
+        const list = tabs || []
+        if (!list.length) return
+        if (!list.includes(this.albumSubTab)) this.albumSubTab = list[0]
+      },
+      immediate: true
     }
   },
   async onLoad(options) {
@@ -585,10 +627,10 @@ export default {
   onShareAppMessage() {
     const plan = this._sharePlan || this.activePlan
     const id = this.building && this.building.id
-    if (plan && this.activeTab === '整体产品方案' && id != null) {
+    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && id != null) {
       return {
-        title: plan.fileName || '整体产品方案',
-        path: `/subpages/buildings/detail?id=${id}&tab=${encodeURIComponent('整体产品方案')}`
+        title: plan.fileName || EARLY_STAGE_PRODUCT_TAB,
+        path: `/subpages/buildings/detail?id=${id}&tab=${encodeURIComponent(EARLY_STAGE_PRODUCT_TAB)}`
       }
     }
     return {
@@ -599,6 +641,7 @@ export default {
   methods: {
     showEstateManagerPhone,
     buildingHeroSubtitle,
+    buildingListSaleStatus,
     unitThumbSrc(unit) {
       return unitImageSrc(unit, BASE_URL)
     },
@@ -646,7 +689,7 @@ export default {
       if (tab === '户型') title = '户型'
       else if (tab === '楼盘动态') title = '楼盘动态'
       else if (tab === '楼盘相册') title = '楼盘相册'
-      else if (tab === '整体产品方案') title = '整体产品方案'
+      else if (tab === EARLY_STAGE_PRODUCT_TAB) title = EARLY_STAGE_PRODUCT_TAB
       else if (tab === BUILDING_LISTING_DYNAMICS_TAB) title = BUILDING_LISTING_DYNAMICS_TAB
       uni.setNavigationBarTitle({ title })
     },
@@ -656,7 +699,9 @@ export default {
       this.sweepBlocks = blocksForBuilding(this.building)
     },
     formatSweepBlockListTitle,
+    formatSweepBlockMetaLine,
     formatSweepBlockRemarkLine,
+    earlyProductTypeLabel,
     loadDoorMaskSettings() {
       const settings = loadPlatformSettings()
       this.doorMaskEnabled = settings.doorMaskEnabled !== false
@@ -811,15 +856,32 @@ export default {
       })
     },
     unitCardTitle,
-    openUnitGallery(unit) {
+    unitBedroomLabel,
+    unitMaterialHasContent(unit, materialType) {
+      if (!this.building || !unit) return false
+      const unitId = unit.id != null ? String(unit.id) : ''
+      if (!unitId) return false
+      const folders = unitGalleriesForBuilding(this.building, unitId)
+      const folder = folders[0]
+      if (!folder) return false
+      return folderHasMaterialType(folder.id, materialType)
+    },
+    openUnitMaterials(unit, tab = '平面图') {
       if (!this.building) return
       const label = unit && unit.title ? String(unit.title) : '户型'
       const unitId = unit && unit.id != null ? String(unit.id) : ''
+      if (!unitId) return
+      const materialTab = this.unitMaterialTabs.includes(tab) ? tab : '平面图'
+      const folder = ensureUnitGalleryFolderForPlan(this.building, unit)
+      if (!folder) return
       uni.navigateTo({
         url:
-          `/subpages/buildings/unit-gallery?id=${encodeURIComponent(this.building.id)}` +
+          `/subpages/buildings/unit-folder?id=${encodeURIComponent(this.building.id)}` +
+          `&folderId=${encodeURIComponent(folder.id)}` +
           `&unitId=${encodeURIComponent(unitId)}` +
-          `&unitLabel=${encodeURIComponent(label)}`
+          `&unitLabel=${encodeURIComponent(label)}` +
+          `&tab=${encodeURIComponent(materialTab)}` +
+          `&scheme=${encodeURIComponent(UNIT_GALLERY_SCHEME_ALL)}`
       })
     },
     previewUnitImage(unit) {
@@ -1121,6 +1183,29 @@ export default {
   flex: 1;
   min-width: 0;
 }
+.unit-material-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.unit-material-chip {
+  flex: 0 0 calc(33.33% - 6px);
+  box-sizing: border-box;
+  padding: 4px 2px;
+  border: 1px solid #e5e5e5;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+  color: #888;
+  background: #fafafa;
+}
+.unit-material-chip.filled {
+  border-color: #ff4d4f;
+  color: #cf1322;
+  background: #fff2f0;
+}
 .unit-body .unit-title {
   display: block;
   font-size: 15px;
@@ -1355,22 +1440,37 @@ export default {
 .album-panel {
   padding-top: 4px;
 }
-.album-subtabs {
-  display: flex;
-  gap: 24px;
+.album-subtabs-scroll {
+  width: 100%;
   margin-bottom: 12px;
-  padding: 0 4px;
+  white-space: nowrap;
+}
+.album-subtabs {
+  display: inline-flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 20px;
+  padding: 0 4px 2px;
+  box-sizing: border-box;
 }
 .album-subtab {
+  flex-shrink: 0;
   padding: 6px 0;
-  font-size: 14px;
-  color: #666;
   border-bottom: 2px solid transparent;
 }
+.album-subtab-text {
+  font-size: 14px;
+  color: #666;
+  white-space: nowrap;
+  line-height: 1.35;
+}
 .album-subtab.active {
+  border-bottom-color: #be2d22;
+}
+.album-subtab.active .album-subtab-text {
   color: #be2d22;
   font-weight: 600;
-  border-bottom-color: #be2d22;
 }
 .album-frame {
   padding: 10px;
@@ -1700,9 +1800,16 @@ export default {
 }
 .sweep-block-title {
   display: block;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: #222;
+  line-height: 1.4;
+}
+.sweep-block-meta {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: #888;
   line-height: 1.4;
 }
 .sweep-block-remark {

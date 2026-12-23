@@ -13,6 +13,100 @@ export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图'
 
 export const UNIT_GALLERY_FOLDER_TABS = [...UNIT_GALLERY_MATERIAL_TABS]
 
+export const UNIT_GALLERY_SCHEMES = Array.from(
+  { length: 10 },
+  (_, index) => `方案${String.fromCharCode(65 + index)}`
+)
+
+export const DEFAULT_UNIT_GALLERY_SCHEME = UNIT_GALLERY_SCHEMES[0]
+
+export const UNIT_GALLERY_SCHEME_ALL = '全部'
+
+export function normalizeUnitGalleryScheme(raw) {
+  const text = String(raw || '').trim()
+  return UNIT_GALLERY_SCHEMES.includes(text) ? text : DEFAULT_UNIT_GALLERY_SCHEME
+}
+
+export function normalizeUnitGalleryViewScheme(raw) {
+  const text = String(raw || '').trim()
+  if (!text || text === UNIT_GALLERY_SCHEME_ALL) return UNIT_GALLERY_SCHEME_ALL
+  return UNIT_GALLERY_SCHEMES.includes(text) ? text : UNIT_GALLERY_SCHEME_ALL
+}
+
+export function unitGallerySchemeOf(row) {
+  return normalizeUnitGalleryScheme(row?.scheme)
+}
+
+export function unitGalleryImagesForTab(images, activeTab) {
+  const tab = String(activeTab || '').trim()
+  return (images || []).filter((item) => String(item?.materialType || '') === tab)
+}
+
+export function unitGallerySchemesWithTabItems(images, activeTab) {
+  const tabRows = unitGalleryImagesForTab(images, activeTab)
+  const used = new Set(tabRows.map((row) => unitGallerySchemeOf(row)))
+  return UNIT_GALLERY_SCHEMES.filter((scheme) => used.has(scheme))
+}
+
+export function unitGallerySchemeGroups(images, activeTab, viewScheme = UNIT_GALLERY_SCHEME_ALL) {
+  const tabRows = unitGalleryImagesForTab(images, activeTab)
+  const view = normalizeUnitGalleryViewScheme(viewScheme)
+  if (view !== UNIT_GALLERY_SCHEME_ALL) {
+    const items = tabRows.filter((item) => unitGallerySchemeOf(item) === view)
+    return items.length ? [{ scheme: view, items }] : []
+  }
+  return UNIT_GALLERY_SCHEMES.map((scheme) => ({
+    scheme,
+    items: tabRows.filter((item) => unitGallerySchemeOf(item) === scheme)
+  })).filter((group) => group.items.length)
+}
+
+export function unitGalleryFolderId(buildingId, unitId) {
+  return `ug-${String(buildingId)}-${String(unitId)}`
+}
+
+export function parseUnitGalleryPlanArea(unit = {}) {
+  const match = String(unit.area || '').match(/[\d.]+/)
+  return match ? match[0] : ''
+}
+
+/** 每个户型一个默认图库，跳过图库列表 */
+export function ensureUnitGalleryFolderForPlan(building = {}, unit = {}, createdBy = 'system') {
+  const buildingId = buildingIdOf(building)
+  const unitId = String(unit.id ?? '').trim()
+  if (!buildingId || !unitId) return null
+
+  const existing = unitGalleriesForBuilding(building, unitId)
+  if (existing.length) return existing[0]
+
+  const area = parseUnitGalleryPlanArea(unit) || '0'
+  const id = unitGalleryFolderId(buildingId, unitId)
+  const row = {
+    id,
+    buildingId: String(buildingId),
+    estate: String(building.name || '').trim(),
+    unitId,
+    buildingNo: '1',
+    roomNo: unitId.replace(/\D/g, '').slice(-4) || '1',
+    area,
+    name: area !== '0' ? `图册·${area}㎡` : `图册·${unitId}`,
+    remark: '',
+    createdBy,
+    createdAt: new Date().toISOString()
+  }
+  const all = loadUnitGalleries()
+  all.unshift(row)
+  saveUnitGalleries(all)
+  return row
+}
+
+export function folderHasMaterialType(folderId, materialType) {
+  const fid = String(folderId || '')
+  const tab = String(materialType || '').trim()
+  if (!fid || !tab) return false
+  return unitGalleryImagesForFolder(fid).some((row) => String(row.materialType || '') === tab)
+}
+
 export function unitGalleryMaterialNeedsSpace(materialType) {
   const tab = String(materialType || '').trim()
   return tab === '毛坯图' || tab === '效果图'
@@ -136,12 +230,21 @@ export function parseUnitGallerySpaceSequence(name, space) {
   return matched ? Number(matched[1]) : 0
 }
 
-export function maxUnitGallerySpaceSequence(rows, space, materialType) {
+function unitGalleryRowsForScheme(rows, scheme) {
+  const target = normalizeUnitGalleryScheme(scheme)
+  return (Array.isArray(rows) ? rows : []).filter(
+    (row) => row && typeof row === 'object' && normalizeUnitGalleryScheme(row.scheme) === target
+  )
+}
+
+export function maxUnitGallerySpaceSequence(rows, space, materialType, scheme) {
   const room = String(space || '').trim()
   const type = String(materialType || '').trim()
   if (!room || !type) return 0
+  const scoped =
+    scheme != null && String(scheme).trim() ? unitGalleryRowsForScheme(rows, scheme) : rows
   let max = 0
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of Array.isArray(scoped) ? scoped : []) {
     if (String(row.materialType || '').trim() !== type) continue
     const rowSpace = String(row.space || '').trim()
     if (rowSpace && rowSpace !== room) continue
@@ -156,12 +259,14 @@ function unitGalleryFileNamePrefix(materialType) {
   return type || '素材'
 }
 
-function maxUnitGalleryTypeSequence(rows, materialType) {
+function maxUnitGalleryTypeSequence(rows, materialType, scheme) {
   const type = String(materialType || '').trim()
   if (!type) return 0
   const prefix = unitGalleryFileNamePrefix(type)
+  const scoped =
+    scheme != null && String(scheme).trim() ? unitGalleryRowsForScheme(rows, scheme) : rows
   let max = 0
-  for (const row of Array.isArray(rows) ? rows : []) {
+  for (const row of Array.isArray(scoped) ? scoped : []) {
     if (String(row.materialType || '').trim() !== type) continue
     const label = String(row.name || '').trim()
     for (const head of [prefix, type]) {
@@ -172,17 +277,70 @@ function maxUnitGalleryTypeSequence(rows, materialType) {
   return max
 }
 
-/** 毛坯/效果图：同空间「客厅1」…；平面图等无空间类型：「平面1」… */
-export function nextUnitGallerySpaceFileNames({ space, materialType, existingRows, count }) {
+function parseUnitGalleryTypeSequence(name, materialType) {
+  const type = String(materialType || '').trim()
+  const label = String(name || '').trim()
+  if (!type || !label) return 0
+  const prefix = unitGalleryFileNamePrefix(type)
+  for (const head of [prefix, type]) {
+    const matched = new RegExp(`^${head}(\\d+)$`).exec(label)
+    if (matched) return Number(matched[1])
+  }
+  return 0
+}
+
+/** 按文件夹 + 方案 + 类型 (+ 空间) 重新编号展示名 */
+export function renumberUnitGalleryImageNames(rows) {
+  if (!Array.isArray(rows)) return []
+  const groupKey = (row) =>
+    [
+      String(row.folderId || ''),
+      normalizeUnitGalleryScheme(row.scheme),
+      String(row.materialType || '').trim(),
+      unitGalleryMaterialNeedsSpace(row.materialType) ? String(row.space || '').trim() : ''
+    ].join('\0')
+
+  const groups = new Map()
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') continue
+    const key = groupKey(row)
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(row)
+  }
+
+  const byId = new Map(rows.map((row) => [String(row.id), { ...row }]))
+  for (const list of groups.values()) {
+    const sample = list[0]
+    const type = String(sample.materialType || '').trim()
+    const room = unitGalleryMaterialNeedsSpace(type) ? String(sample.space || '').trim() : ''
+    const sorted = [...list].sort((a, b) => {
+      const sa = room ? parseUnitGallerySpaceSequence(a.name, room) : parseUnitGalleryTypeSequence(a.name, type)
+      const sb = room ? parseUnitGallerySpaceSequence(b.name, room) : parseUnitGalleryTypeSequence(b.name, type)
+      if (sa !== sb) return sa - sb
+      return String(a.id || '').localeCompare(String(b.id || ''))
+    })
+    sorted.forEach((row, index) => {
+      const name = room
+        ? `${room}${index + 1}`
+        : `${unitGalleryFileNamePrefix(type)}${index + 1}`
+      const current = byId.get(String(row.id))
+      if (current) current.name = name
+    })
+  }
+  return rows.map((row) => byId.get(String(row.id)) || row)
+}
+
+/** 毛坯/效果图：同方案内同空间「客厅1」…；平面图等无空间类型：「平面1」… */
+export function nextUnitGallerySpaceFileNames({ space, materialType, existingRows, count, scheme }) {
   const total = Math.max(1, Number(count) || 1)
   const room = String(space || '').trim()
   const type = String(materialType || '').trim()
   if (!room || !unitGalleryMaterialNeedsSpace(materialType)) {
     const prefix = unitGalleryFileNamePrefix(type)
-    const start = maxUnitGalleryTypeSequence(existingRows, type)
+    const start = maxUnitGalleryTypeSequence(existingRows, type, scheme)
     return Array.from({ length: total }, (_, i) => `${prefix}${start + i + 1}`)
   }
-  const start = maxUnitGallerySpaceSequence(existingRows, room, type)
+  const start = maxUnitGallerySpaceSequence(existingRows, room, type, scheme)
   return Array.from({ length: total }, (_, i) => `${room}${start + i + 1}`)
 }
 

@@ -7,21 +7,6 @@
       </view>
 
       <view class="field">
-        <text class="label required">客户姓名</text>
-        <input class="input" v-model="form.customerName" placeholder="请输入客户姓名" maxlength="40" />
-      </view>
-
-      <view class="field">
-        <text class="label required">户型</text>
-        <picker mode="selector" :range="layoutOptions" :value="layoutIndex" @change="onLayoutChange">
-          <view class="picker" :class="{ placeholder: !form.layout }">
-            {{ form.layout || '请选择户型' }}
-            <text class="picker-arrow">▾</text>
-          </view>
-        </picker>
-      </view>
-
-      <view class="field">
         <text class="label required">门牌号</text>
         <text v-if="doorNoLocked" class="static-door">{{ form.doorNo }}</text>
         <input
@@ -34,11 +19,6 @@
       </view>
 
       <view class="field">
-        <text class="label required">面积(m²)</text>
-        <input class="input" type="digit" v-model="form.area" placeholder="请输入面积" maxlength="12" />
-      </view>
-
-      <view class="field">
         <text class="label required">装修方式</text>
         <picker mode="selector" :range="decorOptions" :value="decorIndex" @change="onDecorChange">
           <view class="picker" :class="{ placeholder: !form.decorStatus }">
@@ -46,7 +26,6 @@
             <text class="picker-arrow">▾</text>
           </view>
         </picker>
-        <text class="field-hint">选择「已装修」后需继续选择现状；「未装修」无需下一级选择</text>
       </view>
 
       <view v-if="showSituationField" class="field">
@@ -83,7 +62,7 @@
 
 <script>
 import { mpAdminPlatformApi, mpEstateBuildingApi, mpMeApi } from '../../apis/mp'
-import { SWEEP_LAYOUT_OPTIONS } from '../../utils/admin-platform-seed.mjs'
+import { findSweepBlockById, formatSweepBlockListTitle } from '../../utils/building-sweep-blocks.mjs'
 import { defaultDoorNoForGridCell } from '../../utils/building-sweep-grid.mjs'
 import {
   SWEEP_DECOR_SIMPLE_OPTIONS,
@@ -113,10 +92,8 @@ export default {
     return {
       building: null,
       employee: {},
-      layoutOptions: SWEEP_LAYOUT_OPTIONS,
       decorOptions: SWEEP_DECOR_SIMPLE_OPTIONS,
       situationOptions: SWEEP_SITUATION_OPTIONS,
-      layoutIndex: -1,
       decorIndex: -1,
       situationIndex: -1,
       editSweepId: '',
@@ -125,10 +102,7 @@ export default {
       gridSlot: '',
       submitting: false,
       form: {
-        customerName: '',
-        layout: '',
         doorNo: '',
-        area: '',
         decorStatus: SWEEP_DECOR_SIMPLE_UNDECORATED,
         situation: '',
         situationOther: '',
@@ -179,14 +153,21 @@ export default {
     if (this.editSweepId) {
       uni.setNavigationBarTitle({ title: '编辑房源动态' })
       this.prefillFromEdit()
-    } else if (this.gridBlockId !== '' && this.gridFloor !== '' && this.gridSlot !== '') {
-      this.form.doorNo = defaultDoorNoForGridCell(Number(this.gridFloor), Number(this.gridSlot))
-      this.syncPickerIndices()
+    } else {
+      if (this.gridBlockId && this.building) {
+        const block = findSweepBlockById(this.building, this.gridBlockId)
+        if (block) {
+          uni.setNavigationBarTitle({ title: formatSweepBlockListTitle(block) })
+        }
+      }
+      if (this.gridBlockId !== '' && this.gridFloor !== '' && this.gridSlot !== '') {
+        this.form.doorNo = defaultDoorNoForGridCell(Number(this.gridFloor), Number(this.gridSlot))
+        this.syncPickerIndices()
+      }
     }
   },
   methods: {
     syncPickerIndices() {
-      this.layoutIndex = this.layoutOptions.indexOf(this.form.layout)
       this.decorIndex = this.decorOptions.indexOf(this.form.decorStatus)
       this.situationIndex = this.situationOptions.indexOf(this.form.situation)
     },
@@ -199,11 +180,6 @@ export default {
       }
       this.form = { ...rowToSweepForm(row), competitor: '' }
       this.syncPickerIndices()
-    },
-    onLayoutChange(e) {
-      const index = Number(e.detail.value)
-      this.layoutIndex = index
-      this.form.layout = this.layoutOptions[index] || ''
     },
     onDecorChange(e) {
       const index = Number(e.detail.value)
@@ -234,10 +210,7 @@ export default {
       if (this.submitting) return
       this.submitting = true
       const payload = {
-        customerName: String(this.form.customerName || '').trim(),
-        layout: this.form.layout,
         doorNo: String(this.form.doorNo).trim(),
-        area: String(this.form.area).trim(),
         decorStatus: this.form.decorStatus,
         situation: sweepSituationForSave(this.form),
         competitor: '',

@@ -46,6 +46,26 @@
 				"navigationBarTitleText": "我的",
 				"enableShareTimeline": true
 			}
+		},
+		{
+			"path": "pages/home/home",
+			"style": {
+				"navigationBarTitleText": "首页"
+			}
+		},
+		{
+			"path": "pages/manage/manage",
+			"style": {
+				"navigationBarTitleText": "生产记录",
+				"enableShareTimeline": true
+			}
+		},
+		{
+			"path": "pages/manage/video-detail",
+			"style": {
+				"navigationBarTitleText": "视频详情",
+				"enableShareTimeline": true
+			}
 		}
 	],
 	"subPackages": [

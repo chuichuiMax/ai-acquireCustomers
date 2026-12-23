@@ -53,10 +53,38 @@ export function buildingLocationLine(row = {}) {
   return parts.join(' / ')
 }
 
-/** 列表卡片：建面 / 居室，不含区县（区县与地址合并展示） */
+export function buildingListSaleStatus(row = {}) {
+  if (row.enabled === false) return '停售'
+  const extra = buildingDetailProfileExtra(row)
+  const fromProfile = String(extra.saleStatus || extra.sale_status || '').trim()
+  if (fromProfile) return fromProfile
+  const direct = String(row.saleStatus || '').trim()
+  if (direct) return direct
+  return '在售'
+}
+
+function parseFloorPlanAreaSqm(plan = {}) {
+  const m = String(plan.area || '').match(/([\d.]+)\s*㎡/u)
+  return m ? Number(m[1]) : NaN
+}
+
+/** 列表卡片建面文案；无 areaRange 时按户型面积区间推算 */
+export function buildingListAreaRange(row = {}) {
+  const direct = String(row.areaRange || '').trim()
+  if (direct) return direct
+  const plans = Array.isArray(row.floorPlans) ? row.floorPlans : []
+  const nums = plans.map(parseFloorPlanAreaSqm).filter((n) => Number.isFinite(n) && n > 0)
+  if (!nums.length) return ''
+  const min = Math.min(...nums)
+  const max = Math.max(...nums)
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100))
+  if (min === max) return `建面${fmt(min)}㎡`
+  return `建面${fmt(min)}-${fmt(max)}㎡`
+}
+
+/** 列表卡片：仅展示建面，不含居室 */
 export function buildingSpecLine(row = {}) {
-  const parts = [row.areaRange, row.layout].filter(Boolean)
-  return parts.join(' / ')
+  return buildingListAreaRange(row)
 }
 
 /** 列表卡片：区县紧贴地址，如「开福区福元路和开福大道交汇处」 */
@@ -265,13 +293,25 @@ export const BUILDING_ALBUM_MASTER_PLAN_DEFAULT = '/subpages/buildings/static/ma
 /** @deprecated 请用 albumTabsFromPhotoAlbum(photoAlbum) */
 export const BUILDING_ALBUM_SUB_TABS = albumTabsFromPhotoAlbum(null)
 
-export function buildingMasterPlanSrc(row = {}, baseUrl = '') {
-  const id = String(row.id ?? '')
-  const fromSeed = BUILDING_MASTER_PLANS[id]
+/** 楼盘相册总平面资源路径（无图时为空，不含演示占位图） */
+export function buildingMasterPlanAssetPath(row = {}) {
   const fromAlbum = String(masterPlanUrlFromBuilding(row) || '').trim()
-  const custom = String(fromAlbum || row.albumMasterPlan || row.masterPlanUrl || fromSeed || '').trim()
+  const id = String(row.id ?? '')
+  const fromSeed = String(BUILDING_MASTER_PLANS[id] || '').trim()
+  return String(fromAlbum || row.albumMasterPlan || row.masterPlanUrl || fromSeed || '').trim()
+}
+
+export function buildingMasterPlanSrc(row = {}, baseUrl = '') {
+  const custom = buildingMasterPlanAssetPath(row)
   const resolved = custom ? resolveAdminPublicAsset(custom, baseUrl) : ''
   return resolved || BUILDING_ALBUM_MASTER_PLAN_DEFAULT
+}
+
+/** 列表卡片缩略图：仅当有真实总平面 URL 时返回，否则空字符串（沿用默认 logo） */
+export function buildingListMasterPlanThumb(row = {}, baseUrl = '') {
+  const custom = buildingMasterPlanAssetPath(row)
+  if (!custom || custom === BUILDING_ALBUM_MASTER_PLAN_DEFAULT) return ''
+  return resolveAdminPublicAsset(custom, baseUrl)
 }
 
 export function unitImageSrc(unit = {}, baseUrl = '') {
@@ -280,7 +320,15 @@ export function unitImageSrc(unit = {}, baseUrl = '') {
 
 const GENERIC_UNIT_CARD_TITLES = new Set(['户型', '户型图'])
 
-/** 户型列表卡片主标题，如「建面30平户型」 */
+export const UNIT_BEDROOM_LABELS = ['一居', '二居', '三居', '四居', '五居', '六居']
+
+/** 列表右侧居室标签：仅匹配到几居时展示，「户型」等泛化 label 不展示 */
+export function unitBedroomLabel(unit = {}) {
+  const label = String(unit.label || '').trim()
+  return UNIT_BEDROOM_LABELS.includes(label) ? label : ''
+}
+
+/** 户型列表卡片主标题，如「建面30㎡户型」 */
 export function unitCardTitle(unit = {}) {
   const areaRaw = String(unit.area || '').trim()
   const match = areaRaw.match(/([\d.]+)/)
@@ -288,7 +336,7 @@ export function unitCardTitle(unit = {}) {
     const n = parseFloat(match[1])
     if (Number.isFinite(n) && n > 0) {
       const flat = Number.isInteger(n) ? String(n) : String(n).replace(/\.0+$/, '')
-      return `建面${flat}平户型`
+      return `建面${flat}㎡户型`
     }
   }
   const layout = String(unit.layout || '').trim()

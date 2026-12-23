@@ -47,11 +47,13 @@ import {
 import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import {
+  UNIT_GALLERY_MATERIAL_TABS,
   filterUnitGalleryFolders,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   mergeUnitGalleriesFromServer,
-  unitGalleriesForBuilding
+  unitGalleriesForBuilding,
+  ensureUnitGalleryFolderForPlan
 } from '../../utils/admin-platform-unit-galleries.mjs'
 
 export default {
@@ -78,6 +80,23 @@ export default {
     await this.syncAndRefresh()
     await this.loadBuilding()
     this.refreshFolders()
+    if (this.unitId && this.building) {
+      const unit = this.resolveFloorPlanUnit(this.unitId)
+      const folder = ensureUnitGalleryFolderForPlan(this.building, unit || { id: this.unitId })
+      const tabRaw = options && options.tab ? decodeURIComponent(String(options.tab)) : '平面图'
+      const tab = UNIT_GALLERY_MATERIAL_TABS.includes(tabRaw) ? tabRaw : '平面图'
+      if (folder) {
+        uni.redirectTo({
+          url:
+            `/subpages/buildings/unit-folder?id=${encodeURIComponent(this.building.id)}` +
+            `&folderId=${encodeURIComponent(folder.id)}` +
+            `&unitId=${encodeURIComponent(this.unitId)}` +
+            `&unitLabel=${encodeURIComponent(this.unitLabel || '')}` +
+            `&tab=${encodeURIComponent(tab)}`
+        })
+        return
+      }
+    }
     this.syncTitle()
   },
   async onShow() {
@@ -93,6 +112,11 @@ export default {
     }
   },
   methods: {
+    resolveFloorPlanUnit(unitId) {
+      const key = String(unitId || '')
+      const plans = this.building && Array.isArray(this.building.floorPlans) ? this.building.floorPlans : []
+      return plans.find((row) => String(row.id) === key) || null
+    },
     onKeyword(event) {
       this.keyword = event.detail.value
     },

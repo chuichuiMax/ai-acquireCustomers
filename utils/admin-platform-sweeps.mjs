@@ -22,18 +22,7 @@ export function situationForDecor(decorStatus) {
   return SWEEP_DEFAULT_SITUATION[decorStatus] || ''
 }
 
-const SWEEP_SEARCH_KEYS = [
-  'customerName',
-  'doorNo',
-  'layout',
-  'estate',
-  'filler',
-  'situation',
-  'decorStatus',
-  'competitor',
-  'area',
-  'filledAt'
-]
+const SWEEP_SEARCH_KEYS = ['doorNo', 'estate', 'filler', 'situation', 'decorStatus', 'competitor', 'filledAt']
 
 export function filterSweepRows(rows, { keyword } = {}) {
   const list = Array.isArray(rows) ? [...rows] : []
@@ -57,10 +46,7 @@ export function appendBuildingSweep(building, entry) {
     id,
     buildingId: building.id,
     estate: building.name,
-    layout: entry.layout,
     doorNo: entry.doorNo,
-    customerName: entry.customerName,
-    area: entry.area,
     decorStatus: entry.decorStatus,
     situation: entry.situation,
     competitor: entry.competitor,
@@ -108,10 +94,7 @@ export function updateBuildingSweep(building, sweepId, patch) {
 
 export const SWEEP_CARD_FIELDS = [
   { key: 'estate', label: '楼盘名称' },
-  { key: 'customerName', label: '姓名' },
-  { key: 'layout', label: '户型' },
   { key: 'doorNo', label: '门牌号' },
-  { key: 'area', label: '面积㎡' },
   { key: 'decorStatus', label: '装修状态' },
   { key: 'situation', label: '现状' },
   { key: 'filler', label: '填写人' },

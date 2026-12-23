@@ -303,7 +303,7 @@ export const BUILDING_SWEEP_BLOCK_SEED = [
     unitsPerFloor: 4,
     floorCountDisplay: '21楼层',
     unitsPerFloorDisplay: '4',
-    remark: '5楼以下是商铺',
+    remark: '',
     createdBy: '张三',
     createdAt: '2026.12.22 15:34:48',
     filledAt: '2026.12.22 15:34:48'
@@ -318,7 +318,7 @@ export const BUILDING_SWEEP_BLOCK_SEED = [
     unitsPerFloor: 4,
     floorCountDisplay: '21楼层',
     unitsPerFloorDisplay: '4',
-    remark: '5楼以下是商铺',
+    remark: '',
     createdBy: '张三',
     createdAt: '2026.12.22 15:34:48',
     filledAt: '2026.12.22 15:34:48'
@@ -333,7 +333,7 @@ export const BUILDING_SWEEP_BLOCK_SEED = [
     unitsPerFloor: 4,
     floorCountDisplay: '21楼层',
     unitsPerFloorDisplay: '4',
-    remark: '5楼以下是商铺',
+    remark: '',
     createdBy: '张三',
     createdAt: '2026.12.22 15:34:48',
     filledAt: '2026.12.22 15:34:48'

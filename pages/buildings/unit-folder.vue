@@ -130,6 +130,7 @@ import {
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   todayUnitGalleryDate,
+  DEFAULT_UNIT_GALLERY_SCHEME,
   nextUnitGallerySpaceFileNames,
   unitGalleryImagesForFolder,
   unitImageFileLabel,
@@ -307,7 +308,8 @@ export default {
         space,
         materialType: this.activeTab,
         existingRows: this.images,
-        count: paths.length
+        count: paths.length,
+        scheme: DEFAULT_UNIT_GALLERY_SCHEME
       })
       try {
         for (let i = 0; i < paths.length; i += 1) {
