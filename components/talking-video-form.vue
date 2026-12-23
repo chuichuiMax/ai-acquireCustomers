@@ -74,11 +74,6 @@
       </template>
     </view>
 
-    <view class="rule-sep">
-      <view class="rule-line" />
-      <text class="block-title rule-title">规则</text>
-    </view>
-
     <view class="block">
       <view class="field-head">
         <text class="block-title"><text class="req">*</text>时长</text>
@@ -197,7 +192,7 @@
 <script>
 import { mpContentApi, mpVideoApi } from '../apis/mp'
 import GalleryMaterialPicker from './gallery-material-picker.vue'
-import { clarityNote, moveSelectedImage } from '../utils/mp-video-form.mjs'
+import { clarityNote, durationForImageCount, moveSelectedImage } from '../utils/mp-video-form.mjs'
 import { errorMessage, galleryThumbUrl, mediaUrl, thumbUrl } from '../utils/request'
 
 export default {
@@ -214,7 +209,7 @@ export default {
       consented: false,
       duration: '',
       clarity: '',
-      subtitleEnabled: true,
+      subtitleEnabled: false,
       withCover: true,
       coverTitle: '',
       coverSubtitle: '',
@@ -262,6 +257,12 @@ export default {
   },
   mounted() {
     this.bootstrap()
+  },
+  watch: {
+    'cases.length'(count) {
+      const next = durationForImageCount((this.catalog.options && this.catalog.options.duration) || [], count)
+      if (next) this.duration = next
+    }
   },
   methods: {
     clarityHint(value) {
@@ -606,17 +607,6 @@ export default {
   border-radius: 2px;
   background: #a89b93;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-}
-.rule-sep {
-  margin: 4px 0 12px;
-}
-.rule-line {
-  height: 1px;
-  background: #e8e2dd;
-  margin-bottom: 10px;
-}
-.rule-title {
-  display: block;
 }
 .choices {
   display: flex;

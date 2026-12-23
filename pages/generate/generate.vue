@@ -518,6 +518,7 @@ function createInitialSchema() {
     resident_populations: [],
     process_types: [],
     process_names_by_type: {},
+    process_catalog: [],
     regions: [],
     region_tree: [],
     cover_templates: [],
@@ -534,6 +535,7 @@ const CONTENT_TYPE_DESC = {
   '人设自荐': '项目经理/设计师个人IP打造，AI帮你写出有温度的人设文案',
   '装修避坑分享': '把高频踩坑点整理成避雷笔记，帮客户少交学费',
   '装修省钱攻略': '预算怎么花更值，AI帮你写出可落地的省钱建议',
+  '开工': '新房开工现场记录，结合楼盘和户型信息生成笔记',
   '好评笔记': '品牌宣传 / 流量曝光\n默认目标：塑造品牌口碑'
 }
 
@@ -1487,7 +1489,12 @@ export default {
       if (name === '目标人群' && (this.schema.target_audiences || []).length > 0) return true
       if (name === '居住人口' && (this.schema.resident_populations || []).length > 0) return true
       if (name === '工艺类型' && (this.schema.process_types || []).length > 0) return true
-      if (name === '工艺名称' && Object.keys(this.schema.process_names_by_type || {}).length > 0) return true
+      if (
+        name === '工艺名称' &&
+        (Array.isArray(this.schema.process_catalog) ||
+          Object.keys(this.schema.process_names_by_type || {}).length > 0)
+      )
+        return true
       if (name === '项目阶段' && (this.schema.project_stages || []).length > 0) return true
       return false
     },
@@ -1503,9 +1510,10 @@ export default {
         return this.schema.process_types
       }
       if (name === '工艺名称') {
-        const selectedType = String(this.formValues['工艺类型'] || '').trim()
-        if (!selectedType) return []
-        return (this.schema.process_names_by_type && this.schema.process_names_by_type[selectedType]) || []
+        return this.allowedProcessNames(
+          this.formValues['工艺类型'],
+          this.formValues['项目阶段']
+        )
       }
       if (name === '项目阶段' && (this.schema.project_stages || []).length) {
         return this.schema.project_stages
@@ -1515,12 +1523,46 @@ export default {
     hasProcessTypeVariable() {
       return this.variables.some((item) => this.fieldName(item) === '工艺类型')
     },
+    hasProjectStageVariable() {
+      return this.variables.some((item) => this.fieldName(item) === '项目阶段')
+    },
+    allowedProcessNames(processType, projectStage) {
+      const selectedType = String(processType || '').trim()
+      const selectedStage = String(projectStage || '').trim()
+      if (!selectedType) return []
+      const catalog = this.schema.process_catalog || []
+      if (catalog.length) {
+        return catalog
+          .filter((item) => {
+            if (String(item.name || '').trim() !== selectedType) return false
+            const stages = item.project_stages || []
+            if (!stages.length) return false
+            if (!this.hasProjectStageVariable()) return true
+            return Boolean(selectedStage) && stages.includes(selectedStage)
+          })
+          .map((item) => item.detail)
+          .filter(Boolean)
+      }
+      if (this.hasProjectStageVariable() && !selectedStage) return []
+      return (this.schema.process_names_by_type && this.schema.process_names_by_type[selectedType]) || []
+    },
+    processNameGuardHint() {
+      if (this.hasProjectStageVariable()) {
+        return '请先选择项目阶段和工艺类型，若没有对应配置，请联系管理员配置'
+      }
+      return '请先选择工艺类型，若没有工艺类型变量，请联系管理员配置'
+    },
+    processNameSelectionBlocked() {
+      const selectedType = String(this.formValues['工艺类型'] || '').trim()
+      const selectedStage = String(this.formValues['项目阶段'] || '').trim()
+      if (!this.hasProcessTypeVariable() || !selectedType) return true
+      return this.hasProjectStageVariable() && !selectedStage
+    },
     onSelectFieldTap(item) {
       if (this.fieldName(item) !== '工艺名称') return
-      const selectedType = String(this.formValues['工艺类型'] || '').trim()
-      if (!this.hasProcessTypeVariable() || !selectedType) {
+      if (this.processNameSelectionBlocked()) {
         uni.showToast({
-          title: '请先选择工艺类型，若没有工艺类型变量，请联系管理员配置',
+          title: this.processNameGuardHint(),
           icon: 'none',
           duration: 3000
         })
@@ -1528,23 +1570,23 @@ export default {
     },
     onSelectField(item, event) {
       const name = this.fieldName(item)
-      if (name === '工艺名称') {
-        const selectedType = String(this.formValues['工艺类型'] || '').trim()
-        if (!this.hasProcessTypeVariable() || !selectedType) {
-          uni.showToast({
-            title: '请先选择工艺类型，若没有工艺类型变量，请联系管理员配置',
-            icon: 'none',
-            duration: 3000
-          })
-          return
-        }
+      if (name === '工艺名称' && this.processNameSelectionBlocked()) {
+        uni.showToast({
+          title: this.processNameGuardHint(),
+          icon: 'none',
+          duration: 3000
+        })
+        return
       }
       const options = this.fieldOptions(item)
       const value = options[event.detail.value]
       if (!name || value === undefined) return
       const next = { ...this.formValues, [name]: value }
-      if (name === '工艺类型') {
-        const allowed = (this.schema.process_names_by_type && this.schema.process_names_by_type[value]) || []
+      if (name === '工艺类型' || name === '项目阶段') {
+        const allowed = this.allowedProcessNames(
+          name === '工艺类型' ? value : next['工艺类型'],
+          name === '项目阶段' ? value : next['项目阶段']
+        )
         if (next['工艺名称'] && !allowed.includes(next['工艺名称'])) next['工艺名称'] = ''
       }
       this.formValues = next
@@ -1984,7 +2026,10 @@ export default {
           form_values: formValues
         }
         if (this.isHomeDecor) {
-          if (!this.directProduction || !this.directProduction.viralAssetId) {
+          if (
+            !this.directProduction ||
+            (this.directProduction.ctCode !== 'CT08' && !this.directProduction.viralAssetId)
+          ) {
             uni.showToast({ title: '创作配置未就绪，请重新选择内容类型', icon: 'none' })
             return
           }

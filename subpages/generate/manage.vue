@@ -346,6 +346,7 @@ export default {
       uni.navigateTo({
         url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(item.id)}`
       })
+      uni.navigateTo({ url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(item.id)}` })
     },
     async retryVideo(item) {
       if (!item || !item.id || this.regeneratingId) return

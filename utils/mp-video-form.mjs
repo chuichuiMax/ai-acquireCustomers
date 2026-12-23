@@ -1,4 +1,30 @@
 export const MP_VIDEO_MAX_MATERIALS = 8
+const SECONDS_PER_IMAGE = 3
+const VISUAL_TAG_GROUP_CODES = ['camera', 'rhythm', 'light', 'mood']
+const DEFAULT_VIDEO_TAG_COMBOS = [
+  { name: '晨光治愈', groups: { camera: ['镜头缓慢推近'], rhythm: ['渐快收尾'], light: ['清晨柔光'], mood: ['温馨居家'] } },
+  { name: '暖调高级', groups: { camera: ['轻微环绕'], rhythm: ['节奏轻快'], light: ['暖色夕照'], mood: ['高级质感'] } },
+  { name: '电影叙事', groups: { camera: ['平稳横移'], rhythm: ['一镜到底', '渐快收尾'], light: ['逆光轮廓'], mood: ['电影感'] } },
+  { name: '极简艺术', groups: { camera: ['俯拍缓慢下降'], rhythm: ['节奏轻快'], light: ['明暗对比'], mood: ['极简克制'] } },
+  { name: '沉浸纪实', groups: { camera: ['手持微晃'], rhythm: ['节奏轻快'], light: ['暖色夕照'], mood: ['电影感'] } },
+  { name: '动感卡点', groups: { camera: ['低角度跟拍'], rhythm: ['快切卡点'], light: ['明暗对比'], mood: ['高级质感'] } }
+]
+
+export function durationForImageCount(options, imageCount) {
+  const list = (options || [])
+    .map((item) => ({ item, seconds: Number(item.value) }))
+    .filter((row) => Number.isFinite(row.seconds) && row.seconds > 0)
+    .sort((a, b) => a.seconds - b.seconds)
+  if (!list.length) return ''
+  const count = Number(imageCount) || 0
+  if (count <= 0) {
+    const fallback = (options || []).find((item) => item.is_default) || options[0]
+    return fallback?.value || ''
+  }
+  const need = count * SECONDS_PER_IMAGE
+  const matched = list.find((row) => row.seconds >= need)
+  return (matched || list[list.length - 1]).item.value
+}
 
 export const VIDEO_STATUS_LABELS = Object.freeze({
   preparing: '准备中',
@@ -200,6 +226,7 @@ export function buildVideoCreatePayload({ form, images, modelId }) {
         .map((item) => [item.id, videoImageRole(item.role)])
     ),
     tag_ids: [...(form.tag_ids || [])],
+    combo_id: form.combo_id || '',
     duration: form.duration || null,
     aspect: form.aspect || null,
     clarity: form.clarity || null,
@@ -362,6 +389,38 @@ export function consumeVideoReuseDraft() {
   } catch {
     return null
   }
+}
+
+export function resolveTagCombos(catalog) {
+  const remote = Array.isArray(catalog && catalog.tag_combos)
+    ? catalog.tag_combos.filter((item) => item && item.name)
+    : []
+  if (remote.length) return remote
+  return defaultTagCombosFromGroups((catalog && catalog.tag_groups) || [])
+}
+
+function defaultTagCombosFromGroups(groups) {
+  const tags = []
+  for (const group of groups || []) {
+    for (const tag of group.tags || []) {
+      tags.push({ ...tag, group_code: tag.group_code || group.code })
+    }
+  }
+  const byGroupName = new Map(tags.map((tag) => [`${tag.group_code}:${tag.name}`, tag]))
+  return DEFAULT_VIDEO_TAG_COMBOS.map((spec) => {
+    const tag_ids = []
+    const covered = new Set()
+    for (const code of VISUAL_TAG_GROUP_CODES) {
+      for (const name of spec.groups[code] || []) {
+        const tag = byGroupName.get(`${code}:${name}`)
+        if (!tag || !tag.id) continue
+        tag_ids.push(tag.id)
+        covered.add(code)
+      }
+    }
+    if (VISUAL_TAG_GROUP_CODES.some((code) => !covered.has(code))) return null
+    return { id: '', name: spec.name, tag_ids }
+  }).filter(Boolean)
 }
 
 export function mergeProductionRecords(contentItems, videoJobs) {
