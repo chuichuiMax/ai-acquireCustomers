@@ -118,10 +118,11 @@ test('video form follows PC structure with style combos and default AI audio', (
   assert.ok(talkingReq > talkingCover)
 })
 
-test('video form hides model and caps materials at 8 with smaller audio names', () => {
+test('video form hides model and caps materials by catalog duration with smaller audio names', () => {
   const source = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')
   assert.doesNotMatch(source, />模型</)
-  assert.match(source, /MP_VIDEO_MAX_MATERIALS/)
+  assert.match(source, /videoMaxMaterials/)
+  assert.match(source, /this\.maxMaterials = videoMaxMaterials\(this\.catalog\)/)
   assert.match(source, /左移/)
   assert.match(source, /右移/)
   assert.match(source, /canMoveImage/)
@@ -185,9 +186,10 @@ test('talking space subtitle follows catalog switch', () => {
   assert.match(source, /v-if="subtitleSwitchEnabled"/)
 })
 
-test('talking cases cap at 6 and drop likeness consent checkbox', () => {
+test('talking cases follow catalog duration and drop likeness consent checkbox', () => {
   const talking = fs.readFileSync(path.join(root, 'components/talking-video-form.vue'), 'utf8')
   assert.match(talking, /maxCases: MP_TALKING_MAX_CASES/)
+  assert.match(talking, /this\.maxCases = talkingMaxCases\(this\.catalog\)/)
   assert.match(talking, /durationForImageCount\([\s\S]*count, 4\)/)
   assert.doesNotMatch(talking, /maxCases: 5/)
   assert.doesNotMatch(talking, /这是本人，或已获得本人授权/)

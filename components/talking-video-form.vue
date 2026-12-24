@@ -217,6 +217,7 @@ import { mpContentApi, mpVideoApi } from '../apis/mp'
 import GalleryMaterialPicker from './gallery-material-picker.vue'
 import {
   MP_TALKING_MAX_CASES,
+  talkingMaxCases,
   clarityNote,
   durationForImageCount,
   moveSelectedImage,
@@ -333,6 +334,7 @@ export default {
       try {
         const [catalog, points] = await Promise.all([mpVideoApi.catalog(), mpVideoApi.points()])
         this.catalog = catalog || this.catalog
+        this.maxCases = talkingMaxCases(this.catalog)
         this.points = points || {}
         const defaults = this.catalog.options || {}
         if (!this.duration) {

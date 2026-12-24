@@ -342,6 +342,7 @@ import { mpContentApi, mpVideoApi } from '../apis/mp'
 import { errorMessage, mediaUrl } from '../utils/request'
 import {
   MP_VIDEO_MAX_MATERIALS,
+  videoMaxMaterials,
   sharedVideoCaseImages,
   aspectNote,
   aspectStyle,
@@ -564,6 +565,7 @@ export default {
       try {
         const [catalog, points] = await Promise.all([mpVideoApi.catalog(), mpVideoApi.points()])
         this.catalog = catalog || this.catalog
+        this.maxMaterials = videoMaxMaterials(this.catalog)
         this.points = points || {}
         if (!this.subtitleSwitchEnabled) {
           this.form.subtitle_enabled = false

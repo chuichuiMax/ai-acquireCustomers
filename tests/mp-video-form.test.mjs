@@ -3,6 +3,8 @@ import test from 'node:test'
 import {
   MP_TALKING_MAX_CASES,
   MP_VIDEO_MAX_MATERIALS,
+  talkingMaxCases,
+  videoMaxMaterials,
   buildVideoCreatePayload,
   buildVideoReuseDraft,
   canSubmitVideo,
@@ -86,12 +88,23 @@ test('video quote uses the model rate per second', () => {
   )
 })
 
-test('mini program caps video materials at 8', () => {
+test('mini program falls back to 8 free images and 6 talking cases', () => {
   assert.equal(MP_VIDEO_MAX_MATERIALS, 8)
+  assert.equal(MP_TALKING_MAX_CASES, 6)
+  assert.equal(videoMaxMaterials({}), 8)
+  assert.equal(talkingMaxCases({}), 6)
 })
 
-test('mini program caps talking case images at 6', () => {
-  assert.equal(MP_TALKING_MAX_CASES, 6)
+test('mini program image limits follow catalog duration rules', () => {
+  const catalog = {
+    max_images: 11,
+    talking_max_cases: 8,
+    options: { duration: [{ value: '25' }, { value: '35' }] }
+  }
+  assert.equal(videoMaxMaterials(catalog), 11)
+  assert.equal(talkingMaxCases(catalog), 8)
+  assert.equal(videoMaxMaterials({ options: { duration: [{ value: '45' }] } }), 15)
+  assert.equal(talkingMaxCases({ options: { duration: [{ value: '45' }] } }), 11)
 })
 
 test('defaultVideoModelId prefers default then first model', () => {
