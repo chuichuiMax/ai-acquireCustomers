@@ -547,8 +547,47 @@ export function filterUnitGalleryFolders(folders, keyword, building = {}) {
   )
 }
 
+/** 分享标题建面，如 folder.area / 「图册·251.0㎡」→ `251` */
+export function unitGalleryShareAreaSqm(folder = {}) {
+  let n = Number.NaN
+  const areaRaw = String(folder.area ?? '')
+    .trim()
+    .replace(/㎡/g, '')
+  if (areaRaw) n = parseFloat(areaRaw)
+  if (!Number.isFinite(n) || n <= 0) {
+    const name = String(folder.name || '')
+    const match = name.match(/([\d.]+)\s*㎡/)
+    if (match) n = parseFloat(match[1])
+  }
+  if (!Number.isFinite(n) || n <= 0) return ''
+  if (Number.isInteger(n)) return String(n)
+  return String(n).replace(/\.0+$/, '')
+}
+
+/**
+ * 户型图库 H5/微信分享标题：`保利天瑞251㎡装修案例效果图`；
+ * 跨素材类型勾选时为 `…装修案例参考`。
+ */
+export function buildUnitGalleryShareTitle(building = {}, folder = {}, picked = []) {
+  const estate = String(building.name || building.estate || '').trim()
+  const area = unitGalleryShareAreaSqm(folder)
+  const head = `${estate}${area ? `${area}㎡` : ''}装修案例`
+  const images = Array.isArray(picked) ? picked : []
+  const types = [
+    ...new Set(
+      images
+        .map((item) => String(item.materialType || '').trim())
+        .filter(Boolean)
+    )
+  ]
+  const suffix = types.length === 1 ? types[0] : '参考'
+  const title = `${head}${suffix}`
+  return title || '装修案例参考'
+}
+
 /** 勾选户型图 → `mpEncyclopediaApi.createShare` 请求体（与 PC `shareSelected` 一致） */
 export function buildUnitGallerySharePayload(building = {}, folder = {}, picked = [], unitLabel = '') {
+  void unitLabel
   const images = Array.isArray(picked) ? picked : []
   const sheets = images
     .map((item) => ({
@@ -556,18 +595,8 @@ export function buildUnitGallerySharePayload(building = {}, folder = {}, picked 
       url: unitGalleryShareImagePath(item.url)
     }))
     .filter((sheet) => sheet.url && sheet.url.startsWith('/public/'))
-  const tab = String(images[0]?.materialType || '').trim()
-  const folderLabel = String(folder.name || formatUnitFolderLabel(folder) || '').trim()
-  const title = [
-    String(building.name || '').trim(),
-    folderLabel,
-    tab,
-    String(unitLabel || '').trim()
-  ]
-    .filter(Boolean)
-    .join('-')
   return {
-    title: title || '户型图库',
+    title: buildUnitGalleryShareTitle(building, folder, images),
     parts: [],
     sheets
   }

@@ -9,7 +9,8 @@
       <view class="field">
         <text class="label required">产品类型</text>
         <view class="picker-value" :class="{ placeholder: !productType }" @click="openTypeSheet">
-          {{ productType || '请选择产品类型' }}
+          <text class="picker-text">{{ productType || '请选择产品类型' }}</text>
+          <text class="picker-arrow">▾</text>
         </view>
       </view>
 
@@ -98,6 +99,17 @@ import {
   normalizeEstateBuildingRow
 } from '../../utils/estate-buildings.mjs'
 import { openCaseSystemPage } from '../../utils/share-entry.mjs'
+
+function runAfterActionSheet(callback) {
+  if (typeof callback !== 'function') return
+  let delayMs = 200
+  try {
+    const platform = String(uni.getSystemInfoSync().platform || '').toLowerCase()
+    if (platform === 'ios') delayMs = 380
+  } catch (_) {}
+  setTimeout(callback, delayMs)
+}
+
 function extLabelFromName(name = '') {
   const match = String(name).match(/\.([a-zA-Z0-9]+)$/)
   return match ? match[1].toUpperCase().slice(0, 4) : 'DOC'
@@ -177,43 +189,106 @@ export default {
     pickFiles() {
       const remain = this.maxFiles - this.fileSlots.length
       if (remain <= 0) return
-      const onPickFail = (err) => {
+      uni.showActionSheet({
+        itemList: ['图片或视频', 'PDF / Word / Excel / PPT'],
+        success: (sheet) => {
+          runAfterActionSheet(() => {
+            if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
+            else if (sheet.tapIndex === 1) this.pickOfficeFiles(remain)
+          })
+        }
+      })
+    },
+    pickImageOrVideo(remain) {
+      const onFiles = (list) => {
+        if (!list.length) return
+        const offset = this.fileSlots.length
+        const tempFiles = list.map((file, index) => {
+          const path = file.tempFilePath || file.path || ''
+          const isVideo = file.fileType === 'video'
+          const ext = isVideo ? 'mp4' : 'jpg'
+          const name = `${isVideo ? '视频' : '图片'}${offset + index + 1}.${ext}`
+          return { name, path, tempFilePath: path }
+        })
+        this.mergePickedFiles(tempFiles)
+      }
+      const failChooseMedia = (err) => {
         const msg = String((err && err.errMsg) || '')
         if (/cancel/i.test(msg)) return
-        this.pickImagesFallback(remain)
+        this.pickImagesFallback(remain, onFiles)
       }
-      if (typeof uni.chooseMessageFile === 'function') {
-        openCaseSystemPage(
-          'chooseMessageFile',
-          {
-            count: remain,
-            type: 'all',
-            extension: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'dwg', 'dxf', 'jpg', 'jpeg', 'png', 'webp', 'gif'],
-            success: (res) => this.mergePickedFiles(res.tempFiles || []),
-            fail: onPickFail
-          },
-          this
-        )
+      if (typeof uni.chooseMedia !== 'function') {
+        this.pickImagesFallback(remain, onFiles)
         return
       }
-      this.pickImagesFallback(remain)
+      openCaseSystemPage(
+        'chooseMedia',
+        {
+          count: remain,
+          mediaType: ['image', 'video'],
+          sourceType: ['album', 'camera'],
+          sizeType: ['compressed', 'original'],
+          maxDuration: 120,
+          success: (res) => onFiles(res.tempFiles || []),
+          fail: failChooseMedia
+        },
+        this
+      )
     },
-    pickImagesFallback(remain) {
+    pickOfficeFiles(remain) {
+      if (typeof uni.chooseMessageFile !== 'function') {
+        uni.showToast({ title: '当前环境不支持选文档', icon: 'none' })
+        return
+      }
+      openCaseSystemPage(
+        'chooseMessageFile',
+        {
+          count: remain,
+          type: 'file',
+          extension: ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'dwg', 'dxf'],
+          success: (res) => this.mergePickedFiles(res.tempFiles || []),
+          fail: (err) => {
+            const msg = String((err && err.errMsg) || '')
+            if (/cancel/i.test(msg)) return
+            uni.showToast({ title: '无法选择文件', icon: 'none' })
+          }
+        },
+        this
+      )
+    },
+    pickImagesFallback(remain, onFiles) {
+      const handle = onFiles || ((list) => {
+        const offset = this.fileSlots.length
+        const tempFiles = list.map((file, index) => {
+          const path = file.tempFilePath || file.path || ''
+          return {
+            name: `图片${offset + index + 1}.jpg`,
+            path,
+            tempFilePath: path
+          }
+        })
+        this.mergePickedFiles(tempFiles)
+      })
       openCaseSystemPage(
         'chooseImage',
         {
           count: remain,
-          sizeType: ['compressed'],
+          sizeType: ['compressed', 'original'],
           sourceType: ['album', 'camera'],
           success: (res) => {
             const paths = res.tempFilePaths || []
-            this.mergePickedFiles(
-              paths.map((path, index) => ({
-                name: `图片${this.fileSlots.length + index + 1}.jpg`,
+            handle(
+              paths.map((path) => ({
+                tempFilePath: path,
                 path,
-                tempFilePath: path
+                fileType: 'image'
               }))
             )
+          },
+          fail: (err) => {
+            const msg = String((err && err.errMsg) || '')
+            if (/cancel/i.test(msg)) return
+            uni.showToast({ title: '无法打开相册，请检查微信相册权限', icon: 'none' })
           }
         },
         this
@@ -330,15 +405,36 @@ export default {
   color: #222;
 }
 .picker-value {
-  font-size: 15px;
-  color: #222;
-  padding: 10px 12px;
-  background: #f7f4f2;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #be2d22;
+  border-radius: 10px;
 }
-.picker-value.placeholder {
-  color: #aaa;
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 40px;
+  color: #222;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-value.placeholder .picker-text {
+  color: #b8b0aa;
   font-weight: 400;
+}
+.picker-arrow {
+  flex-shrink: 0;
+  margin-left: 8px;
+  font-size: 12px;
+  line-height: 40px;
+  color: #8a817c;
 }
 .upload-row {
   display: flex;

@@ -10,7 +10,8 @@
         <text class="label required">动态类型</text>
         <picker mode="selector" :range="newsTypeOptions" :value="newsTypeIndex" @change="onNewsTypeChange">
           <view class="picker-value" :class="{ placeholder: !newsType }">
-            {{ newsType || '请选择动态类型' }}
+            <text class="picker-text">{{ newsType || '请选择动态类型' }}</text>
+            <text class="picker-arrow">▾</text>
           </view>
         </picker>
       </view>
@@ -335,15 +336,36 @@ export default {
   color: #222;
 }
 .picker-value {
-  font-size: 15px;
-  color: #222;
-  padding: 10px 12px;
-  background: #f7f4f2;
-  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid #be2d22;
+  border-radius: 10px;
 }
-.picker-value.placeholder {
-  color: #aaa;
+.picker-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 40px;
+  color: #222;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.picker-value.placeholder .picker-text {
+  color: #b8b0aa;
   font-weight: 400;
+}
+.picker-arrow {
+  flex-shrink: 0;
+  margin-left: 8px;
+  font-size: 12px;
+  line-height: 40px;
+  color: #8a817c;
 }
 .upload-row {
   display: flex;

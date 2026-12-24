@@ -1,6 +1,7 @@
 import { sameBuildingId } from './admin-platform-building-match.mjs'
 import { loadPlans, savePlans } from './admin-platform-store.mjs'
 import { earlyProductTypeLabel } from './early-stage-product.mjs'
+import { planKindFromFileName } from './plan-files.mjs'
 
 export function planDemoFileName(building = {}) {
   const name = String(building.name || '楼盘').trim()
@@ -33,6 +34,41 @@ export function planFileEntries(plan = {}) {
 export function planFileExt(fileName = '') {
   const match = String(fileName).match(/\.([a-zA-Z0-9]+)$/)
   return match ? match[1].toUpperCase() : 'PPT'
+}
+
+/** 与图册一致：image | pdf | word | excel | ppt | cad */
+export function planMediaKind(plan = {}) {
+  const file = planFileEntries(plan)[0]
+  const fromKind = String(file?.kind || '').trim().toLowerCase()
+  if (fromKind && fromKind !== 'ppt') return fromKind
+  return planKindFromFileName(file?.name || plan.fileName)
+}
+
+export function planIsImage(plan = {}) {
+  return planMediaKind(plan) === 'image'
+}
+
+export function planFileDisplayName(plan = {}) {
+  const remark = String(plan.remark || '').trim()
+  if (remark) return remark.length > 24 ? `${remark.slice(0, 24)}…` : remark
+  let name = String(plan.fileName || '').trim()
+  if (!name || /^tmp_[\da-f]+/i.test(name)) {
+    const type = earlyProductTypeLabel(plan)
+    return type && type !== '—' ? type : '前期产品'
+  }
+  return name.replace(/\.[^.]+$/i, '') || '前期产品'
+}
+
+export function planUploadDateDisplay(plan = {}) {
+  const raw = String(plan.uploadedAt || '').trim()
+  if (!raw) return '—'
+  const m = raw.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/)
+  if (m) {
+    const mm = String(m[2]).padStart(2, '0')
+    const dd = String(m[3]).padStart(2, '0')
+    return `${m[1]}.${mm}.${dd}`
+  }
+  return raw.split(/\s/)[0] || raw
 }
 
 export function planShareMetaLine(plan = {}) {

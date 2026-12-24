@@ -22,6 +22,13 @@ export function businessHouseholdTotal(building = {}) {
   return (c.设计 || 0) + (c.在建 || 0) + (c.竣工 || 0)
 }
 
+/** 列表阶段户数展示：大于 0 用 ** 掩码，0 原样展示 */
+export function maskEstatePhaseUnitCount(value) {
+  const n = Number(value) || 0
+  if (n <= 0) return '0'
+  return '**'
+}
+
 /** 施工信息页副标题，如 (楼盘总户数350/业务总户数16) */
 export function estateHouseholdSummaryText(building = {}) {
   const estate = estateHouseholdDisplayPart(building)

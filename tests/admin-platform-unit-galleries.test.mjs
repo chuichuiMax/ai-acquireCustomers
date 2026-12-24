@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import {
   buildUnitGallerySharePayload,
+  buildUnitGalleryShareTitle,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
   UNIT_GALLERY_FOLDER_TABS,
@@ -188,8 +189,24 @@ test('buildUnitGallerySharePayload keeps public image paths only', () => {
   )
   assert.equal(payload.sheets.length, 1)
   assert.equal(payload.sheets[0].url, '/public/ug/a.jpg')
-  assert.match(payload.title, /新芙蓉之都/)
+  assert.equal(payload.title, '新芙蓉之都236㎡装修案例毛坯图')
   assert.equal(unitGalleryShareImagePath('https://x/public/b.png'), '/public/b.png')
+})
+
+test('buildUnitGalleryShareTitle uses single tab or 参考 for cross-tab picks', () => {
+  const building = { name: '保利天瑞' }
+  const folder = { name: '图册·251.0㎡', area: '251' }
+  assert.equal(
+    buildUnitGalleryShareTitle(building, folder, [{ materialType: '效果图' }]),
+    '保利天瑞251㎡装修案例效果图'
+  )
+  assert.equal(
+    buildUnitGalleryShareTitle(building, folder, [
+      { materialType: '效果图' },
+      { materialType: '平面图' }
+    ]),
+    '保利天瑞251㎡装修案例参考'
+  )
 })
 
 test('filterUnitGalleryFolders matches name and remark', () => {

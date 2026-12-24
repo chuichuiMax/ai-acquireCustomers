@@ -22,7 +22,7 @@
           :case-info="{ title: '', building: '', area: '', style: '', sharerName: '', sharerPhone: '' }"
           :cover-url="coverUrl"
           :images="galleryTailImages"
-          image-section-title="鸿扬百科"
+          :image-section-title="galleryImageSectionTitle"
           :show-project-card="false"
           image-loading-text="正在加载图片…"
           image-error-text="图片加载失败"
@@ -126,6 +126,10 @@ export default {
     },
     backLabel() {
       return this.fromCatalog ? '返回目录' : '返回'
+    },
+    galleryImageSectionTitle() {
+      if (this.textBlocks.length) return '鸿扬百科'
+      return ''
     }
   },
   async onLoad(options) {

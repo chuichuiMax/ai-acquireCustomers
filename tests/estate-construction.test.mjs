@@ -5,12 +5,20 @@ import fs from 'node:fs'
 import {
   estatePhaseCounts,
   formatEstateStaffSubtitle,
+  maskEstatePhaseUnitCount,
   maskEstatePhone,
   pmQualificationImageUrls
 } from '../utils/estate-construction.mjs'
 
 test('maskEstatePhone masks mobile numbers', () => {
   assert.equal(maskEstatePhone('13512344227'), '135****4227')
+})
+
+test('maskEstatePhaseUnitCount masks positive unit counts only', () => {
+  assert.equal(maskEstatePhaseUnitCount(0), '0')
+  assert.equal(maskEstatePhaseUnitCount(''), '0')
+  assert.equal(maskEstatePhaseUnitCount(9), '**')
+  assert.equal(maskEstatePhaseUnitCount(15), '**')
 })
 
 test('formatEstateStaffSubtitle joins name and store', () => {

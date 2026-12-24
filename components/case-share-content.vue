@@ -36,7 +36,7 @@
     </view>
 
     <view v-if="images.length" class="image-section">
-      <view class="section-heading">
+      <view v-if="imageSectionTitle" class="section-heading">
         <view class="section-mark" />
         <text>{{ imageSectionTitle }}</text>
       </view>
