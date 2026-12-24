@@ -1,5 +1,6 @@
 export const MP_VIDEO_MAX_MATERIALS = 8
 export const MP_TALKING_MAX_CASES = 6
+const TALKING_SECONDS_PER_IMAGE = 4
 
 export function sharedVideoCaseImages(items, maxCount = MP_VIDEO_MAX_MATERIALS) {
   return (items || [])
@@ -22,6 +23,32 @@ const DEFAULT_VIDEO_TAG_COMBOS = [
   { name: '沉浸纪实', groups: { camera: ['手持微晃'], rhythm: ['节奏轻快'], light: ['暖色夕照'], mood: ['电影感'] } },
   { name: '动感卡点', groups: { camera: ['低角度跟拍'], rhythm: ['快切卡点'], light: ['明暗对比'], mood: ['高级质感'] } }
 ]
+
+export function maxImagesForDurationOptions(options, secondsPerImage = SECONDS_PER_IMAGE) {
+  const longest = Math.max(
+    0,
+    ...(options || [])
+      .map((item) => Number(item.value))
+      .filter((seconds) => Number.isFinite(seconds) && seconds > 0)
+  )
+  if (!longest) return secondsPerImage >= TALKING_SECONDS_PER_IMAGE ? MP_TALKING_MAX_CASES : MP_VIDEO_MAX_MATERIALS
+  return Math.max(1, Math.floor(longest / secondsPerImage))
+}
+
+export function videoMaxMaterials(catalog) {
+  const configured = Number(catalog && catalog.max_images)
+  if (Number.isFinite(configured) && configured > 0) return configured
+  return maxImagesForDurationOptions((catalog && catalog.options && catalog.options.duration) || [], SECONDS_PER_IMAGE)
+}
+
+export function talkingMaxCases(catalog) {
+  const configured = Number(catalog && catalog.talking_max_cases)
+  if (Number.isFinite(configured) && configured > 0) return configured
+  return maxImagesForDurationOptions(
+    (catalog && catalog.options && catalog.options.duration) || [],
+    TALKING_SECONDS_PER_IMAGE
+  )
+}
 
 export function durationForImageCount(options, imageCount, secondsPerImage = SECONDS_PER_IMAGE) {
   const list = (options || [])
