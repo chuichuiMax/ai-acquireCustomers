@@ -117,8 +117,8 @@
         <view class="btn btn-primary" @click="openUpload">
           + 上传
         </view>
-        <view class="btn btn-outline" :class="{ disabled: sharing }" @click="generateH5">
-          {{ sharing ? '生成中…' : '生成 H5 分享页' }}
+        <view class="btn btn-outline" :class="{ disabled: sharing }" @click="openGalleryShare">
+          {{ sharing ? '准备中…' : '分享' }}
         </view>
       </view>
     </view>
@@ -248,6 +248,31 @@
       </view>
     </view>
 
+    <view v-if="galleryShareOpen" class="gallery-share-mask" @click="closeGalleryShare">
+      <view class="gallery-share-sheet" @click.stop>
+        <text class="gallery-share-title">分享户型图册</text>
+        <text class="gallery-share-file">{{ gallerySharePreviewTitle }}</text>
+        <text class="gallery-share-meta">{{ galleryShareMetaLine }}</text>
+        <view class="gallery-share-channels">
+          <button class="gallery-share-channel" open-type="share" @click="prepareGalleryShare">
+            <view class="gallery-share-icon gallery-share-icon--wechat">
+              <image src="/static/share-icons/wechat.png" mode="aspectFit" class="gallery-share-img" />
+            </view>
+            <text>微信好友</text>
+          </button>
+          <button class="gallery-share-channel" @click="shareGalleryMoments">
+            <view class="gallery-share-icon gallery-share-icon--moments">☆</view>
+            <text>朋友圈</text>
+          </button>
+          <button class="gallery-share-channel" @click="copyGalleryShareLink">
+            <view class="gallery-share-icon gallery-share-icon--link">⧉</view>
+            <text>复制链接</text>
+          </button>
+        </view>
+        <button class="gallery-share-cancel" @click="closeGalleryShare">取消</button>
+      </view>
+    </view>
+
     <view v-if="videoPlayerOpen" class="video-player-mask" @click="closeVideoPlayer">
       <video
         v-if="videoPlayerSrc"
@@ -294,6 +319,7 @@ import {
   unitGalleryMaterialNeedsSpace,
   appendUnitGalleryImages,
   buildUnitGallerySharePayload,
+  buildUnitGalleryShareTitle,
   findUnitGalleryFolder,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
@@ -323,7 +349,16 @@ import {
   isUnitGalleryCadItem,
   officeKindFromFileName
 } from '../../utils/admin-platform-unit-galleries.mjs'
-import { buildEncyclopediaH5Link, extractShareId } from '../../utils/encyclopedia-share.mjs'
+import {
+  buildEncyclopediaH5Link,
+  buildEncyclopediaMpSharePath,
+  extractShareId
+} from '../../utils/encyclopedia-share.mjs'
+import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
+import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
+import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
+import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
+import { publicMediaUrl } from '../../utils/request'
 import { DECORATION_GALLERY_STYLES } from '../../utils/decoration-gallery-styles.mjs'
 
 /** 微信小程序 iOS：ActionSheet 关闭后立即调相册 API 常会无响应，需延后执行 */
@@ -362,6 +397,7 @@ export default {
       uploadOpen: false,
       uploading: false,
       sharing: false,
+      galleryShareOpen: false,
       uploadSpace: '客厅',
       uploadMaterialType: '毛坯图',
       uploadSlots: [],
@@ -423,6 +459,24 @@ export default {
       if (t === '平面图') return '支持 CAD 文件'
       return ''
     },
+    gallerySharePicked() {
+      const selected = new Set(this.selectedIds)
+      return this.images.filter((item) => selected.has(item.id))
+    },
+    gallerySharePreviewTitle() {
+      return buildUnitGalleryShareTitle(this.building || {}, this.folder || {}, this.gallerySharePicked)
+    },
+    galleryShareMetaLine() {
+      const picked = this.gallerySharePicked
+      if (!picked.length) return '请先勾选要分享的素材'
+      if (picked.length === 1) {
+        const row = picked[0]
+        const who = String(row.uploader || this.uploader || '—').trim() || '—'
+        const at = String(row.uploadedAt || '—').trim() || '—'
+        return `上传人：${who} · ${at}`
+      }
+      return `已选 ${picked.length} 项 · 链接在浏览器打开即可查看`
+    }
   },
   async onLoad(options) {
     let folderId = options && options.folderId != null ? String(options.folderId) : ''
@@ -463,12 +517,38 @@ export default {
     }
   },
   async onShow() {
+    enableMpWechatShareAppMessageOnly()
     markCaseSystemReturn(this)
     await syncAdminPlatformBundle(
       () => mpAdminPlatformApi.getBundle(),
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     await this.reloadImages()
+  },
+  onShareAppMessage() {
+    const title = this._galleryShareTitle || this.gallerySharePreviewTitle || '户型图册'
+    const sheets = (this._galleryShareSheets && this._galleryShareSheets.length
+      ? this._galleryShareSheets
+      : this.buildGallerySharePayload().sheets) || []
+    const imageUrl =
+      estateWechatShareImageUrl(
+        encyclopediaShareCoverUrl(sheets, publicMediaUrl)
+      ) || DEFAULT_CASE_SHARE_COVER
+    const wechatPayload = (shareId) => ({
+      title,
+      path: buildEncyclopediaMpSharePath(shareId),
+      imageUrl
+    })
+    if (this._galleryShareId) return wechatPayload(this._galleryShareId)
+    const pending = wechatPayload('')
+    return {
+      ...pending,
+      promise: this.ensureGalleryShareCreated().then((ok) => {
+        if (ok && this._galleryShareId) return wechatPayload(this._galleryShareId)
+        uni.showToast({ title: '分享准备失败，请重试', icon: 'none' })
+        return null
+      })
+    }
   },
   methods: {
     async retryLoad() {
@@ -581,6 +661,7 @@ export default {
       } else {
         this.selectedIds = [...this.selectedIds, id]
       }
+      this.resetGalleryShareCache()
     },
     onPhotoFrameClick(item) {
       if (isUnitGalleryVideoItem(item) || isUnitGalleryDocumentItem(item)) {
@@ -785,24 +866,32 @@ export default {
       }
       this.schemePickerOpen = false
     },
-    openUpload() {
+    clearUploadForm() {
       this.uploadSlots = []
       this.uploadSpace = '客厅'
+      this.uploadMaterialType = '毛坯图'
+      this.uploadScheme = DEFAULT_UNIT_GALLERY_SCHEME
+      this.roamLinkUrl = ''
+      this.roamRemark = ''
+      this.schemePickerOpen = false
+    },
+    openUpload() {
+      this.clearUploadForm()
       this.uploadMaterialType = this.activeTab
       this.uploadScheme =
         this.activeScheme === UNIT_GALLERY_SCHEME_ALL
           ? DEFAULT_UNIT_GALLERY_SCHEME
           : this.activeScheme
-      this.roamLinkUrl = ''
-      this.roamRemark = ''
       this.uploadOpen = true
     },
     closeUpload() {
       if (this.uploading) return
+      this.clearUploadForm()
       this.uploadOpen = false
-      this.uploadSlots = []
-      this.roamLinkUrl = ''
-      this.roamRemark = ''
+    },
+    dismissUploadAfterSuccess() {
+      this.clearUploadForm()
+      this.uploadOpen = false
     },
     onRoamLinkInput(event) {
       this.roamLinkUrl = event.detail.value
@@ -1010,7 +1099,7 @@ export default {
         }
         await this.reloadImages()
         this.activeTab = this.uploadMaterialType
-        this.closeUpload()
+        this.dismissUploadAfterSuccess()
         uni.showToast({ title: '漫游链接已保存', icon: 'success' })
       } catch (err) {
         uni.showToast({ title: (err && err.message) || '保存失败', icon: 'none' })
@@ -1078,7 +1167,7 @@ export default {
         }
         await this.reloadImages()
         this.activeTab = this.uploadMaterialType
-        this.closeUpload()
+        this.dismissUploadAfterSuccess()
         uni.showToast({ title: '上传成功', icon: 'success' })
       } catch (err) {
         uni.showToast({ title: (err && err.message) || '上传失败', icon: 'none' })
@@ -1086,51 +1175,98 @@ export default {
         this.uploading = false
       }
     },
-    async generateH5() {
-      if (this.sharing) return
-      const picked = this.images.filter((item) => this.selectedIds.includes(item.id))
-      if (!picked.length) {
-        uni.showToast({ title: '请选择要分享的图片', icon: 'none' })
-        return
-      }
-      const payload = buildUnitGallerySharePayload(
+    buildGallerySharePayload() {
+      return buildUnitGallerySharePayload(
         this.building || {},
         this.folder || {},
-        picked,
+        this.gallerySharePicked,
         this.unitLabel
       )
+    },
+    gallerySharePayloadKey(payload) {
+      const p = payload || this.buildGallerySharePayload()
+      const ids = this.gallerySharePicked.map((item) => String(item.id)).sort()
+      return JSON.stringify({ ids, title: p.title, n: (p.sheets || []).length })
+    },
+    resetGalleryShareCache() {
+      this._galleryShareId = ''
+      this._galleryShareLink = ''
+      this._gallerySharePayloadKey = ''
+      this._galleryShareTitle = ''
+      this._galleryShareSheets = []
+    },
+    validateGalleryShareSelection() {
+      const picked = this.gallerySharePicked
+      if (!picked.length) {
+        uni.showToast({ title: '请选择要分享的素材', icon: 'none' })
+        return null
+      }
+      const payload = this.buildGallerySharePayload()
       if (!payload.sheets.length) {
         uni.showToast({
-          title: '所选图片不是可分享的公有地址，请重新上传或先在 PC 上传',
+          title: '所选素材不是可分享的公有地址，请重新上传或先在 PC 上传',
           icon: 'none',
           duration: 3000
         })
-        return
+        return null
+      }
+      return payload
+    },
+    openGalleryShare() {
+      if (this.sharing) return
+      if (!this.validateGalleryShareSelection()) return
+      this.galleryShareOpen = true
+      this.ensureGalleryShareCreated()
+    },
+    closeGalleryShare() {
+      this.galleryShareOpen = false
+    },
+    prepareGalleryShare() {
+      this.ensureGalleryShareCreated()
+    },
+    shareGalleryMoments() {
+      uni.showToast({
+        title: '请点击右上角菜单，分享到朋友圈',
+        icon: 'none',
+        duration: 2500
+      })
+    },
+    async ensureGalleryShareCreated() {
+      const payload = this.validateGalleryShareSelection()
+      if (!payload) return false
+      const payloadKey = this.gallerySharePayloadKey(payload)
+      if (this._galleryShareId && this._galleryShareLink && this._gallerySharePayloadKey === payloadKey) {
+        return true
       }
       this.sharing = true
-      uni.showLoading({ title: '生成分享…', mask: true })
       try {
         const saved = await mpEncyclopediaApi.createShare(payload)
-        const link = buildEncyclopediaH5Link(BASE_URL, extractShareId(saved))
-        if (!link) throw new Error('分享创建失败')
-        await new Promise((resolve, reject) => {
-          uni.setClipboardData({
-            data: link,
-            success: resolve,
-            fail: reject
-          })
-        })
-        uni.showModal({
-          title: '分享户型图',
-          content: 'H5 分享链接已复制。请在微信聊天中粘贴发送，对方在浏览器打开即可查看，无需进入小程序。',
-          showCancel: false
-        })
+        const shareId = extractShareId(saved)
+        const link = buildEncyclopediaH5Link(BASE_URL, shareId)
+        if (!link || !shareId) throw new Error('分享创建失败')
+        this._galleryShareId = shareId
+        this._galleryShareLink = link
+        this._gallerySharePayloadKey = payloadKey
+        this._galleryShareTitle = payload.title
+        this._galleryShareSheets = payload.sheets
+        return true
       } catch (err) {
         uni.showToast({ title: (err && err.message) || '生成分享失败', icon: 'none' })
+        return false
       } finally {
         this.sharing = false
-        uni.hideLoading()
       }
+    },
+    async copyGalleryShareLink() {
+      const ok = await this.ensureGalleryShareCreated()
+      if (!ok || !this._galleryShareLink) return
+      uni.setClipboardData({
+        data: this._galleryShareLink,
+        success: () => {
+          uni.showToast({ title: 'H5 分享链接已复制', icon: 'success' })
+          this.closeGalleryShare()
+        }
+      })
     }
   }
 }
@@ -1397,9 +1533,11 @@ export default {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 12px;
-  background: #ebecef;
-  border-radius: 8px;
+  height: 40px;
+  padding: 0 12px;
+  background: #fff;
+  border: 1px solid #be2d22;
+  border-radius: 10px;
   box-sizing: border-box;
 }
 .scheme-picker-box-value {
@@ -1407,13 +1545,17 @@ export default {
   min-width: 0;
   font-size: 14px;
   color: #333;
+  line-height: 40px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .scheme-picker-arrow {
   flex-shrink: 0;
   margin-left: 8px;
   font-size: 12px;
-  color: #999;
-  line-height: 1;
+  color: #8a817c;
+  line-height: 40px;
 }
 
 .photo-grid {
@@ -1798,5 +1940,93 @@ export default {
 }
 .modal-footer .btn {
   flex: 1;
+}
+.gallery-share-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0, 0, 0, 0.48);
+  display: flex;
+  align-items: flex-end;
+}
+.gallery-share-sheet {
+  width: 100%;
+  padding: 20px 20px calc(16px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-radius: 16px 16px 0 0;
+  box-sizing: border-box;
+}
+.gallery-share-title {
+  display: block;
+  font-size: 17px;
+  font-weight: 600;
+  color: #222;
+  text-align: center;
+}
+.gallery-share-file {
+  display: block;
+  margin-top: 10px;
+  font-size: 13px;
+  color: #999;
+  text-align: center;
+  line-height: 1.4;
+}
+.gallery-share-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #bbb;
+  text-align: center;
+}
+.gallery-share-channels {
+  display: flex;
+  justify-content: space-around;
+  margin-top: 22px;
+  padding: 0 8px;
+}
+.gallery-share-channel {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #555;
+  line-height: 1.3;
+}
+.gallery-share-channel::after {
+  border: none;
+}
+.gallery-share-icon {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: #f0edf8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  color: #be2d22;
+}
+.gallery-share-icon--wechat {
+  background: #eef8f0;
+}
+.gallery-share-img {
+  width: 32px;
+  height: 32px;
+}
+.gallery-share-cancel {
+  margin: 16px 0 0;
+  background: #f3f3f3;
+  color: #333;
+  font-size: 16px;
+  line-height: 2.6;
+  border-radius: 10px;
+}
+.gallery-share-cancel::after {
+  border: none;
 }
 </style>

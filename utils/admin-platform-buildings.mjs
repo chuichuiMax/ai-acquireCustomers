@@ -150,18 +150,29 @@ function trimDeliveryTimeFromYear(raw) {
   return s
 }
 
+function stripListDeliverySuffixNoise(text) {
+  return String(text || '')
+    .trim()
+    .replace(/开盘\s*$/u, '')
+    .trim()
+}
+
 function formatDeliveryTimeForList(raw) {
   const s = trimDeliveryTimeFromYear(raw)
   if (!s) return ''
   const iso = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/)
   if (iso) {
-    return `${iso[1]}年${Number(iso[2])}月${Number(iso[3])}日`
+    return stripListDeliverySuffixNoise(
+      `${iso[1]}年${Number(iso[2])}月${Number(iso[3])}日`
+    )
   }
   const compact = s.match(/^(\d{4})(\d{2})(\d{2})\b/)
   if (compact) {
-    return `${compact[1]}年${Number(compact[2])}月${Number(compact[3])}日`
+    return stripListDeliverySuffixNoise(
+      `${compact[1]}年${Number(compact[2])}月${Number(compact[3])}日`
+    )
   }
-  return s
+  return stripListDeliverySuffixNoise(s)
 }
 
 /** 楼盘列表卡片一行：`（交房时间：2020年1月1日）`，无资料时返回空字符串 */

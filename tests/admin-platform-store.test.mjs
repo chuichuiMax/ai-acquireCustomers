@@ -132,5 +132,11 @@ test('buildingListDeliveryTimeLine formats detailProfile and dates', () => {
     }),
     '（交房时间：2025年年底交房）'
   )
+  assert.equal(
+    buildingListDeliveryTimeLine({
+      detailProfile: { deliveryTime: '2026年8月30日开盘' }
+    }),
+    '（交房时间：2026年8月30日）'
+  )
   assert.equal(buildingListDeliveryTimeLine({}), '')
 })

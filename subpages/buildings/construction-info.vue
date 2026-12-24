@@ -36,6 +36,7 @@
           <view class="card-title-row">
             <text class="card-dot" />
             <text class="card-title">{{ projectTitleDisplay(card) }}</text>
+            <text v-if="card.viewable" class="viewable-tag">可带看</text>
           </view>
           <view class="divider" />
 
@@ -88,7 +89,7 @@ import {
 } from '../../utils/estate-construction.mjs'
 import { findEstateBuilding, normalizeEstateBuildingRow } from '../../utils/estate-buildings.mjs'
 import { loadBuildingsCached, loadPlatformSettings } from '../../utils/admin-platform-store.mjs'
-import { formatDoorNo } from '../../utils/door-no-mask.js'
+import { formatProjectTitle } from '../../utils/door-no-mask.js'
 import {
   canPlatformPermission,
   DOOR_MASK_CONFIG_PERMISSION
@@ -156,11 +157,10 @@ export default {
     },
     projectTitleDisplay(card) {
       const raw = String((card && (card.title || card.address)) || '').trim()
-      const text = formatDoorNo(raw, {
+      return formatProjectTitle(raw, {
         maskEnabled: this.doorMaskEnabled,
         canViewPlain: this.canDoorMaskConfig
       })
-      return text || '—'
     },
     hydrateBuilding() {
       try {
@@ -345,7 +345,7 @@ export default {
 }
 .card-title-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
 }
 .card-dot {
@@ -353,15 +353,28 @@ export default {
   height: 8px;
   border-radius: 50%;
   background: #be2d22;
-  margin-top: 6px;
   flex-shrink: 0;
 }
 .card-title {
   flex: 1;
+  min-width: 0;
   font-size: 15px;
   font-weight: 600;
   color: #222;
   line-height: 1.45;
+}
+.viewable-tag {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 10px;
+  line-height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #be2d22;
+  background: #fff;
+  border: 1px solid #e8c4c0;
+  border-radius: 4px;
+  box-sizing: border-box;
 }
 .divider {
   margin: 10px 0 12px;

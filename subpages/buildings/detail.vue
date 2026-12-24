@@ -223,19 +223,29 @@
         <view v-if="!filteredEarlyPlans.length" class="plan-empty">
           {{ buildingPlans.length ? '暂无该类型前期产品' : '暂未上传前期产品' }}
         </view>
-        <view
-          v-for="plan in filteredEarlyPlans"
-          :key="plan.id"
-          class="plan-list-card"
-          @click="openPlanRecord(plan)"
-        >
-          <text class="plan-type-tag">{{ earlyProductTypeLabel(plan) }}</text>
-          <view class="plan-file-icon" :class="'plan-file-icon--' + planIconKind(plan)">
-            <text class="plan-file-letter">{{ planIconLetter(plan) }}</text>
+        <view v-else class="plan-grid">
+          <view
+            v-for="plan in filteredEarlyPlans"
+            :key="plan.id"
+            class="plan-photo-card"
+            @click="openPlanRecord(plan)"
+          >
+            <view class="plan-photo-frame">
+              <image
+                v-if="planIsImage(plan)"
+                class="plan-thumb"
+                :src="planThumbSrc(plan)"
+                mode="aspectFill"
+              />
+              <view v-else class="plan-doc-shell">
+                <image class="plan-doc-icon" :src="planDocIconSrc(plan)" mode="aspectFit" />
+                <text class="plan-doc-kind">{{ planDocKindLabel(plan) }}</text>
+              </view>
+            </view>
+            <text class="plan-photo-name">{{ planFileDisplayName(plan) }}</text>
+            <text class="plan-photo-meta">上传时间：{{ planUploadDateDisplay(plan) }}</text>
+            <text class="plan-photo-tag">{{ earlyProductTypeLabel(plan) }}</text>
           </view>
-          <text class="plan-file-name">{{ plan.fileName }}</text>
-          <text class="plan-file-meta">上传人：{{ plan.uploader || '—' }}</text>
-          <text class="plan-file-meta">上传时间：{{ plan.uploadedAt || '—' }}</text>
         </view>
       </view>
 
@@ -331,15 +341,9 @@
       <view class="sweep-footer-btn primary full" @click="openSweepBlockCreate">新增楼栋</view>
     </view>
 
-    <view v-if="activeTab === earlyStageProductTab" class="plan-fab-row">
-      <view class="plan-fab plan-fab--add" @click="openPlanCreate">
-        <text class="plan-fab-plus">+</text>
-        <text class="plan-fab-label">新增</text>
-      </view>
-      <view class="plan-fab plan-fab--share" @click="openPlanShare">
-        <text class="plan-fab-icon">↻</text>
-        <text class="plan-fab-label">分享</text>
-      </view>
+    <view v-if="activeTab === earlyStageProductTab" class="plan-bottom-bar">
+      <view class="plan-add-btn" @click="openPlanCreate">+ 新增前期产品</view>
+      <view class="plan-share-btn" @click="openPlanShare">分享</view>
     </view>
 
     <view v-if="planShareOpen" class="plan-share-mask" @click="closePlanShare">
@@ -404,8 +408,11 @@ import {
   filterPlans,
   pickPrimaryPlan,
   planFileEntries,
-  planFileExt,
+  planFileDisplayName,
+  planIsImage,
+  planMediaKind,
   planShareMetaLine,
+  planUploadDateDisplay,
   plansForBuilding
 } from '../../utils/admin-platform-plans.mjs'
 import {
@@ -420,7 +427,9 @@ import {
   UNIT_GALLERY_SCHEME_ALL,
   ensureUnitGalleryFolderForPlan,
   folderHasMaterialType,
-  unitGalleriesForBuilding
+  unitGalleriesForBuilding,
+  unitGalleryDocumentIconSrc,
+  unitGalleryDocumentLabel
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import {
   blocksForBuilding,
@@ -739,12 +748,18 @@ export default {
         url: `/subpages/buildings/sweep-create?id=${encodeURIComponent(this.building.id)}&sweepId=${encodeURIComponent(item.id)}`
       })
     },
-    planIconKind(plan) {
-      return planFileExt(plan && plan.fileName).toLowerCase()
+    planIsImage,
+    planFileDisplayName,
+    planUploadDateDisplay,
+    planThumbSrc(plan) {
+      const file = planFileEntries(plan)[0]
+      return resolveAdminPublicAsset(file && file.url, BASE_URL)
     },
-    planIconLetter(plan) {
-      const ext = planFileExt(plan && plan.fileName)
-      return ext.length > 3 ? ext.slice(0, 3) : ext
+    planDocIconSrc(plan) {
+      return unitGalleryDocumentIconSrc(planMediaKind(plan))
+    },
+    planDocKindLabel(plan) {
+      return unitGalleryDocumentLabel(planMediaKind(plan))
     },
     openPlanRecord(plan) {
       const entries = planFileEntries(plan)
@@ -755,8 +770,7 @@ export default {
         return
       }
       const full = /^https?:\/\//.test(url) ? url : `${String(BASE_URL).replace(/\/$/, '')}${url.startsWith('/') ? url : `/${url}`}`
-      const kind = this.planIconKind(plan)
-      if (kind === 'jpg' || kind === 'jpeg' || kind === 'png' || kind === 'webp' || kind === 'gif') {
+      if (planIsImage(plan)) {
         uni.previewImage({ urls: [full], current: full })
         return
       }
@@ -1278,7 +1292,8 @@ export default {
 }
 .news-type-scroll {
   width: 100%;
-  margin-bottom: 12px;
+  height: 36px;
+  margin-bottom: 10px;
   white-space: nowrap;
 }
 .news-type-row {
@@ -1289,16 +1304,20 @@ export default {
   padding: 0 2px;
 }
 .news-type-pill {
-  padding: 6px 14px;
-  border-radius: 999px;
+  padding: 6px 12px;
+  border-radius: 16px;
   font-size: 12px;
+  line-height: 20px;
   color: #666;
-  background: #ebe6e2;
+  background: #fff;
+  border: 1px solid #eee8e4;
   flex-shrink: 0;
+  box-sizing: border-box;
 }
 .news-type-pill.active {
-  background: #be2d22;
-  color: #fff;
+  color: #be2d22;
+  border: 1px solid #e8c4c0;
+  background: #fff5f4;
 }
 .news-type-badge {
   display: inline-block;
@@ -1567,21 +1586,28 @@ export default {
   padding-bottom: 100px;
 }
 .plan-type-filters {
+  width: 100%;
+  height: 36px;
+  margin-bottom: 10px;
   white-space: nowrap;
-  margin-bottom: 12px;
 }
 .plan-type-pill {
   display: inline-block;
   margin-right: 8px;
-  padding: 6px 14px;
-  font-size: 13px;
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 20px;
+  vertical-align: top;
   color: #666;
-  background: #f0eeec;
+  background: #fff;
   border-radius: 16px;
+  border: 1px solid #eee8e4;
+  box-sizing: border-box;
 }
 .plan-type-pill.active {
-  color: #fff;
-  background: #3d6fb6;
+  color: #be2d22;
+  border: 1px solid #e8c4c0;
+  background: #fff5f4;
 }
 .plan-empty {
   text-align: center;
@@ -1589,23 +1615,72 @@ export default {
   font-size: 14px;
   padding: 48px 16px;
 }
-.plan-list-card {
-  position: relative;
-  margin-bottom: 12px;
-  padding: 20px 16px 18px;
-  background: #fff;
-  border-radius: 12px;
-  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.05);
-  text-align: center;
+.plan-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 2px;
 }
-.plan-type-tag {
-  position: absolute;
-  top: 12px;
-  left: 12px;
+.plan-photo-card {
+  width: calc(50% - 5px);
+  background: #fff;
+  border-radius: 8px;
+  padding-bottom: 10px;
+  overflow: hidden;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+}
+.plan-photo-frame {
+  position: relative;
+}
+.plan-thumb {
+  width: 100%;
+  height: 110px;
+  display: block;
+  background: #f0ebe6;
+}
+.plan-doc-shell {
+  width: 100%;
+  height: 110px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(145deg, #f0ebe6 0%, #faf8f6 50%, #ebe6e1 100%);
+}
+.plan-doc-icon {
+  width: 48px;
+  height: 48px;
+}
+.plan-doc-kind {
+  font-size: 12px;
+  color: #666;
+}
+.plan-photo-name {
+  display: block;
+  margin: 8px 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #222;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-photo-meta {
+  display: block;
+  margin: 4px 10px 0;
+  font-size: 11px;
+  color: #999;
+  line-height: 1.35;
+}
+.plan-photo-tag {
+  display: inline-block;
+  margin: 8px 10px 0;
   padding: 2px 8px;
   font-size: 11px;
-  color: #3d6fb6;
-  background: #e8f0fb;
+  color: #c45c26;
+  background: #fff0e8;
   border-radius: 4px;
 }
 .plan-card {
@@ -1690,53 +1765,42 @@ export default {
   font-size: 14px;
   color: #c45c26;
 }
-.plan-fab-row {
+.plan-bottom-bar {
   position: fixed;
+  left: 16px;
   right: 16px;
-  bottom: calc(24px + env(safe-area-inset-bottom));
+  bottom: calc(12px + env(safe-area-inset-bottom));
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  gap: 12px;
-  z-index: 18;
+  gap: 10px;
+  z-index: 20;
 }
-.plan-fab {
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-}
-.plan-fab--add {
-  background: #fff;
-}
-.plan-fab-plus {
-  font-size: 22px;
-  color: #3d6fb6;
-  line-height: 1;
-  font-weight: 300;
-}
-.plan-fab--share {
+.plan-add-btn {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  line-height: 48px;
+  text-align: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
   background: #be2d22;
-  box-shadow: 0 4px 14px rgba(190, 45, 34, 0.4);
+  border-radius: 24px;
+  box-shadow: 0 4px 12px rgba(190, 45, 34, 0.35);
 }
-.plan-fab-icon {
-  font-size: 18px;
-  color: #fff;
-  line-height: 1;
-}
-.plan-fab-label {
-  font-size: 11px;
-  margin-top: 2px;
-}
-.plan-fab--add .plan-fab-label {
-  color: #666;
-}
-.plan-fab--share .plan-fab-label {
-  color: #fff;
+.plan-share-btn {
+  flex-shrink: 0;
+  height: 48px;
+  padding: 0 18px;
+  line-height: 48px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #be2d22;
+  background: #fff;
+  border: 1px solid #e8c4c0;
+  border-radius: 24px;
+  box-sizing: border-box;
 }
 .plan-share-mask {
   position: fixed;
