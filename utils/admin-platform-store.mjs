@@ -14,6 +14,7 @@
  * 打包/解包见 `admin-platform-pc-bundle.mjs`。
  */
 import { buildingListAreaRange, buildingListSaleStatus } from './admin-platform-buildings.mjs'
+import { dedupeBuildingSweepBlocks } from './building-sweep-blocks.mjs'
 import {
   BUILDING_NEWS_SEED,
   BUILDING_SEED,
@@ -224,11 +225,11 @@ export function saveBuildingSweeps(rows) {
 }
 
 export function loadBuildingSweepBlocks() {
-  return readJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, BUILDING_SWEEP_BLOCK_SEED)
+  return dedupeBuildingSweepBlocks(readJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, BUILDING_SWEEP_BLOCK_SEED))
 }
 
 export function saveBuildingSweepBlocks(rows) {
-  return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, rows)
+  return writeJson(ADMIN_PLATFORM_STORAGE_KEYS.buildingSweepBlocks, dedupeBuildingSweepBlocks(rows))
 }
 
 export function loadUnitGalleries() {

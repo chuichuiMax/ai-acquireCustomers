@@ -165,6 +165,12 @@
 					}
 				},
 				{
+					"path": "plan-create",
+					"style": {
+						"navigationBarTitleText": "新增前期产品"
+					}
+				},
+				{
 					"path": "unit-gallery",
 					"style": {
 						"navigationBarTitleText": "户型图库",

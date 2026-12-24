@@ -33,22 +33,6 @@
         </view>
       </scroll-view>
 
-      <view class="select-card">
-        <text class="select-line">{{ addressLine }}</text>
-        <text v-if="unitLabel" class="select-sub">{{ unitLabel }}</text>
-        <view class="select-toolbar">
-          <text class="select-hint">勾选图片，用于生成 H5 分享页</text>
-          <view class="select-actions">
-            <text class="link-btn" @click="selectAll">全选</text>
-            <text class="link-btn" @click="clearSelection">清空</text>
-          </view>
-        </view>
-        <view class="select-meta">
-          <text>共 {{ visibleImages.length }} 项 · 含文件名称与上传时间</text>
-          <text class="selected-count">已选 {{ selectedIds.length }} 张</text>
-        </view>
-      </view>
-
       <block v-if="schemeGroups.length">
         <view v-for="group in schemeGroups" :key="group.scheme" class="scheme-section">
           <view v-if="showSchemeGroupTitles" class="scheme-bar">
@@ -125,10 +109,6 @@
         <text>当前分类还没有素材</text>
       </view>
 
-      <view class="upload-tip">
-        <text class="tip-icon">ⓘ</text>
-        <text class="tip-text">{{ uploadTipText }}</text>
-      </view>
       <view class="scroll-pad" :style="{ height: scrollPadHeight + 'px' }" />
     </scroll-view>
 
@@ -188,12 +168,13 @@
         <template v-if="modalIsRoaming">
           <view class="form-row">
             <text class="form-label required">上传链接</text>
-            <textarea
+            <text class="roam-field-hint">请输入全景/漫游 H5 链接</text>
+            <input
               class="link-input roam-link-input"
+              type="text"
               :value="roamLinkUrl"
-              placeholder="请输入漫游链接"
-              :maxlength="-1"
-              :show-confirm-bar="false"
+              placeholder="https://"
+              confirm-type="done"
               @input="onRoamLinkInput"
             />
           </view>
@@ -345,6 +326,17 @@ import {
 import { buildEncyclopediaH5Link, extractShareId } from '../../utils/encyclopedia-share.mjs'
 import { DECORATION_GALLERY_STYLES } from '../../utils/decoration-gallery-styles.mjs'
 
+/** 微信小程序 iOS：ActionSheet 关闭后立即调相册 API 常会无响应，需延后执行 */
+function runAfterActionSheet(callback) {
+  if (typeof callback !== 'function') return
+  let delayMs = 200
+  try {
+    const platform = String(uni.getSystemInfoSync().platform || '').toLowerCase()
+    if (platform === 'ios') delayMs = 380
+  } catch (_) {}
+  setTimeout(callback, delayMs)
+}
+
 const FOOTER_ACTION_HEIGHT = 58
 const MAX_UPLOAD_FILES = 9
 
@@ -430,15 +422,6 @@ export default {
       if (t === '效果图') return '支持 PDF / PPT / Word 等文件'
       if (t === '平面图') return '支持 CAD 文件'
       return ''
-    },
-    uploadTipText() {
-      if (this.activeTab === '平面图') {
-        return '平面图支持上传 CAD（dwg/dxf）及图片；无需选空间。'
-      }
-      if (unitGalleryIsRoamingMaterial(this.activeTab)) {
-        return '漫游类填写全景/漫游链接，选填备注。'
-      }
-      return '毛坯图 / 效果图需选择空间。'
     },
   },
   async onLoad(options) {
@@ -598,12 +581,6 @@ export default {
       } else {
         this.selectedIds = [...this.selectedIds, id]
       }
-    },
-    selectAll() {
-      this.selectedIds = this.visibleImages.map((item) => item.id)
-    },
-    clearSelection() {
-      this.selectedIds = []
     },
     onPhotoFrameClick(item) {
       if (isUnitGalleryVideoItem(item) || isUnitGalleryDocumentItem(item)) {
@@ -855,34 +832,74 @@ export default {
       uni.showActionSheet({
         itemList,
         success: (sheet) => {
-          if (type === '平面图') {
+          runAfterActionSheet(() => {
+            if (type === '平面图') {
+              if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
+              else if (sheet.tapIndex === 1) this.pickCadFiles(remain)
+              else if (sheet.tapIndex === 2) this.pickOfficeFiles(remain)
+              return
+            }
             if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
-            else if (sheet.tapIndex === 1) this.pickCadFiles(remain)
-            else if (sheet.tapIndex === 2) this.pickOfficeFiles(remain)
-            return
-          }
-          if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
-          else if (sheet.tapIndex === 1) this.pickOfficeFiles(remain, { includeCad: type === '毛坯图' })
+            else if (sheet.tapIndex === 1) {
+              this.pickOfficeFiles(remain, { includeCad: type === '毛坯图' })
+            }
+          })
         }
       })
     },
     pickImageOrVideo(remain) {
+      const appendTempFiles = (list) => {
+        if (!list.length) return
+        const added = list.map((file) => ({
+          path: file.tempFilePath || file.path,
+          preview: file.thumbTempFilePath || file.tempFilePath || file.path,
+          kind: file.fileType === 'video' ? 'video' : 'image'
+        }))
+        this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
+      }
+      const failChooseMedia = (err) => {
+        const errMsg = String((err && err.errMsg) || '')
+        if (/cancel/i.test(errMsg)) return
+        this.pickImageAlbumFallback(remain, appendTempFiles)
+      }
+      if (typeof uni.chooseMedia !== 'function') {
+        this.pickImageAlbumFallback(remain, appendTempFiles)
+        return
+      }
       openCaseSystemPage(
         'chooseMedia',
         {
           count: remain,
           mediaType: ['image', 'video'],
           sourceType: ['album', 'camera'],
+          sizeType: ['compressed', 'original'],
           maxDuration: 120,
+          success: (res) => appendTempFiles(res.tempFiles || []),
+          fail: failChooseMedia
+        },
+        this
+      )
+    },
+    pickImageAlbumFallback(remain, appendTempFiles) {
+      openCaseSystemPage(
+        'chooseImage',
+        {
+          count: remain,
+          sizeType: ['compressed', 'original'],
+          sourceType: ['album', 'camera'],
           success: (res) => {
-            const list = res.tempFiles || []
-            if (!list.length) return
-            const added = list.map((file) => ({
-              path: file.tempFilePath,
-              preview: file.thumbTempFilePath || file.tempFilePath,
-              kind: file.fileType === 'video' ? 'video' : 'image'
+            const paths = res.tempFilePaths || []
+            const list = paths.map((path) => ({
+              tempFilePath: path,
+              thumbTempFilePath: path,
+              fileType: 'image'
             }))
-            this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
+            appendTempFiles(list)
+          },
+          fail: (err) => {
+            const errMsg = String((err && err.errMsg) || '')
+            if (/cancel/i.test(errMsg)) return
+            uni.showToast({ title: '无法打开相册，请检查微信相册权限', icon: 'none' })
           }
         },
         this
@@ -1399,59 +1416,6 @@ export default {
   line-height: 1;
 }
 
-.select-card {
-  margin: 10px 12px 0;
-  padding: 12px 14px;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-}
-.select-line {
-  display: block;
-  font-size: 13px;
-  color: #222;
-}
-.select-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: #888;
-}
-.select-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-}
-.select-hint {
-  flex: 1;
-  font-size: 12px;
-  color: #666;
-  line-height: 1.4;
-}
-.select-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 14px;
-}
-.link-btn {
-  font-size: 13px;
-  color: #e83b35;
-}
-.select-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 10px;
-  font-size: 11px;
-  color: #999;
-  gap: 8px;
-}
-.selected-count {
-  color: #e83b35;
-  flex-shrink: 0;
-}
 .photo-grid {
   display: flex;
   flex-wrap: wrap;
@@ -1653,18 +1617,6 @@ export default {
   color: #999;
   font-size: 14px;
 }
-.upload-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 16px 14px;
-  font-size: 11px;
-  color: #999;
-  line-height: 1.45;
-}
-.tip-icon {
-  flex-shrink: 0;
-}
 .footer {
   position: fixed;
   left: 0;
@@ -1802,10 +1754,19 @@ export default {
   font-size: 12px;
   color: #e85c4a;
 }
+.roam-field-hint {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: #999;
+  line-height: 1.45;
+}
 .roam-link-input {
-  min-height: 44px;
-  height: 44px;
-  padding-top: 10px;
+  min-height: 48px;
+  height: 48px;
+  padding: 0 14px;
+  line-height: 48px;
+  font-size: 15px;
 }
 .upload-slots {
   display: flex;

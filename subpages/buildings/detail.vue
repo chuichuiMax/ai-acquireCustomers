@@ -180,18 +180,7 @@
           </view>
         </scroll-view>
         <view v-if="albumSubTabs.length" class="album-frame">
-          <view v-if="albumSubTab === '总平面'" class="album-master-wrap">
-            <image
-              class="album-master"
-              :src="masterPlanSrc"
-              mode="widthFix"
-              @click="previewMasterPlan"
-            />
-            <view class="media-preview-btn" @click.stop="previewMasterPlan">
-              <text class="media-preview-label">预览</text>
-            </view>
-          </view>
-          <view v-else class="album-category-grid">
+          <view class="album-category-grid">
             <text v-if="!activeAlbumImages.length" class="album-empty">暂无图片</text>
             <view
               v-for="(item, idx) in activeAlbumImages"
@@ -222,26 +211,31 @@
       </view>
 
       <view v-else-if="activeTab === earlyStageProductTab" class="tab-panel plan-panel">
-        <view v-if="!activePlan" class="plan-empty">暂未上传前期产品</view>
-        <view v-else class="plan-card">
-          <view class="plan-file-icon" :class="'plan-file-icon--' + planFileKind">
-            <text class="plan-file-letter">{{ planFileKind }}</text>
+        <scroll-view scroll-x class="plan-type-filters" :show-scrollbar="false">
+          <text
+            v-for="tag in earlyProductTypeFilters"
+            :key="tag"
+            class="plan-type-pill"
+            :class="{ active: earlyProductTypeFilter === tag }"
+            @click="earlyProductTypeFilter = tag"
+          >{{ tag }}</text>
+        </scroll-view>
+        <view v-if="!filteredEarlyPlans.length" class="plan-empty">
+          {{ buildingPlans.length ? '暂无该类型前期产品' : '暂未上传前期产品' }}
+        </view>
+        <view
+          v-for="plan in filteredEarlyPlans"
+          :key="plan.id"
+          class="plan-list-card"
+          @click="openPlanRecord(plan)"
+        >
+          <text class="plan-type-tag">{{ earlyProductTypeLabel(plan) }}</text>
+          <view class="plan-file-icon" :class="'plan-file-icon--' + planIconKind(plan)">
+            <text class="plan-file-letter">{{ planIconLetter(plan) }}</text>
           </view>
-          <text class="plan-file-name">{{ activePlan.fileName }}</text>
-          <text class="plan-file-meta">产品类型：{{ earlyProductTypeLabel(activePlan) }}</text>
-          <text class="plan-file-meta">上传人：{{ activePlan.uploader || '—' }}</text>
-          <text class="plan-file-meta">上传时间：{{ activePlan.uploadedAt || '—' }}</text>
-          <view v-if="activePlanFileEntries.length" class="plan-files">
-            <view
-              v-for="(file, fi) in activePlanFileEntries"
-              :key="fi"
-              class="plan-file-row"
-              @click="openPlanFileAt(fi)"
-            >
-              <text class="plan-file-row-name">{{ file.name || '方案文件' }}</text>
-              <text class="plan-file-row-action">查看</text>
-            </view>
-          </view>
+          <text class="plan-file-name">{{ plan.fileName }}</text>
+          <text class="plan-file-meta">上传人：{{ plan.uploader || '—' }}</text>
+          <text class="plan-file-meta">上传时间：{{ plan.uploadedAt || '—' }}</text>
         </view>
       </view>
 
@@ -337,19 +331,21 @@
       <view class="sweep-footer-btn primary full" @click="openSweepBlockCreate">新增楼栋</view>
     </view>
 
-  <view
-      v-if="activeTab === earlyStageProductTab && activePlan"
-      class="plan-share-fab"
-      @click="openPlanShare"
-    >
-      <text class="plan-share-fab-icon">↻</text>
-      <text class="plan-share-fab-text">分享</text>
+    <view v-if="activeTab === earlyStageProductTab" class="plan-fab-row">
+      <view class="plan-fab plan-fab--add" @click="openPlanCreate">
+        <text class="plan-fab-plus">+</text>
+        <text class="plan-fab-label">新增</text>
+      </view>
+      <view class="plan-fab plan-fab--share" @click="openPlanShare">
+        <text class="plan-fab-icon">↻</text>
+        <text class="plan-fab-label">分享</text>
+      </view>
     </view>
 
     <view v-if="planShareOpen" class="plan-share-mask" @click="closePlanShare">
       <view class="plan-share-sheet" @click.stop>
         <text class="plan-share-title">分享产品方案</text>
-        <text class="plan-share-file">{{ activePlan && activePlan.fileName }}</text>
+        <text class="plan-share-file">{{ shareablePlan && shareablePlan.fileName }}</text>
         <text class="plan-share-meta">{{ planShareMeta }}</text>
         <view class="plan-share-channels">
           <button class="plan-share-channel" open-type="share" @click="preparePlanShare">
@@ -382,8 +378,6 @@
 import {
   buildingHeroSubtitle,
   buildingListSaleStatus,
-  buildingMasterPlanAssetPath,
-  buildingMasterPlanSrc,
   buildingProfile,
   resolveAdminPublicAsset,
   unitFilterCounts,
@@ -407,6 +401,7 @@ import {
 import {
   buildPlanH5DemoLink,
   buildPlanShareLink,
+  filterPlans,
   pickPrimaryPlan,
   planFileEntries,
   planFileExt,
@@ -457,7 +452,10 @@ import {
   EARLY_STAGE_PRODUCT_TAB,
   normalizeBuildingDetailTab
 } from '../../utils/building-detail-tabs.mjs'
-import { earlyProductTypeLabel } from '../../utils/early-stage-product.mjs'
+import {
+  EARLY_STAGE_PRODUCT_TYPE_FILTERS,
+  earlyProductTypeLabel
+} from '../../utils/early-stage-product.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -474,8 +472,9 @@ export default {
       units: [],
       newsList: [],
       newsTypeFilter: '全部',
-      albumSubTab: '总平面',
+      albumSubTab: '',
       planShareOpen: false,
+      earlyProductTypeFilter: '全部',
       _sharePlan: null,
       sweepList: [],
       sweepBlocks: [],
@@ -505,9 +504,7 @@ export default {
       return photoAlbumFromBuilding(this.building)
     },
     albumSubTabs() {
-      return albumTabsFromPhotoAlbum(this.photoAlbum, {
-        masterPlan: buildingMasterPlanAssetPath(this.building || {})
-      })
+      return albumTabsFromPhotoAlbum(this.photoAlbum)
     },
     activeAlbumCategory() {
       return albumCategoryByName(this.photoAlbum, this.albumSubTab)
@@ -516,24 +513,23 @@ export default {
       const cat = this.activeAlbumCategory
       return cat && Array.isArray(cat.images) ? cat.images : []
     },
-    masterPlanSrc() {
-      return buildingMasterPlanSrc(this.building || {}, BASE_URL)
-    },
     buildingPlans() {
       if (!this.building) return []
       return plansForBuilding(this.building)
     },
-    activePlan() {
-      return pickPrimaryPlan(this.buildingPlans)
+    earlyProductTypeFilters() {
+      return EARLY_STAGE_PRODUCT_TYPE_FILTERS
     },
-    activePlanFileEntries() {
-      return planFileEntries(this.activePlan)
+    filteredEarlyPlans() {
+      return filterPlans(this.buildingPlans, {
+        productTypeFilter: this.earlyProductTypeFilter
+      })
     },
-    planFileKind() {
-      return planFileExt(this.activePlan && this.activePlan.fileName).toLowerCase()
+    shareablePlan() {
+      return pickPrimaryPlan(this.filteredEarlyPlans)
     },
     planShareMeta() {
-      return planShareMetaLine(this.activePlan || {})
+      return planShareMetaLine(this.shareablePlan || {})
     },
     basicRows() {
       const b = this.building || {}
@@ -625,7 +621,7 @@ export default {
     }
   },
   onShareAppMessage() {
-    const plan = this._sharePlan || this.activePlan
+    const plan = this._sharePlan || this.shareablePlan
     const id = this.building && this.building.id
     if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && id != null) {
       return {
@@ -743,14 +739,27 @@ export default {
         url: `/subpages/buildings/sweep-create?id=${encodeURIComponent(this.building.id)}&sweepId=${encodeURIComponent(item.id)}`
       })
     },
-    openPlanFileAt(index = 0) {
-      const file = this.activePlanFileEntries[index]
+    planIconKind(plan) {
+      return planFileExt(plan && plan.fileName).toLowerCase()
+    },
+    planIconLetter(plan) {
+      const ext = planFileExt(plan && plan.fileName)
+      return ext.length > 3 ? ext.slice(0, 3) : ext
+    },
+    openPlanRecord(plan) {
+      const entries = planFileEntries(plan)
+      const file = entries[0]
       const url = (file && file.url) || ''
       if (!url) {
         uni.showToast({ title: '这条方案没有文件', icon: 'none' })
         return
       }
       const full = /^https?:\/\//.test(url) ? url : `${String(BASE_URL).replace(/\/$/, '')}${url.startsWith('/') ? url : `/${url}`}`
+      const kind = this.planIconKind(plan)
+      if (kind === 'jpg' || kind === 'jpeg' || kind === 'png' || kind === 'webp' || kind === 'gif') {
+        uni.previewImage({ urls: [full], current: full })
+        return
+      }
       uni.downloadFile({
         url: full,
         success: (res) => {
@@ -763,15 +772,24 @@ export default {
         fail: () => uni.showToast({ title: '文件打开失败', icon: 'none' })
       })
     },
+    openPlanCreate() {
+      if (!this.building) return
+      uni.navigateTo({
+        url: `/subpages/buildings/plan-create?id=${encodeURIComponent(this.building.id)}`
+      })
+    },
     openPlanShare() {
-      if (!this.activePlan) return
+      if (!this.shareablePlan) {
+        uni.showToast({ title: '暂无可分享的前期产品', icon: 'none' })
+        return
+      }
       this.planShareOpen = true
     },
     closePlanShare() {
       this.planShareOpen = false
     },
     preparePlanShare() {
-      this._sharePlan = this.activePlan
+      this._sharePlan = this.shareablePlan
     },
     sharePlanMoments() {
       uni.showToast({
@@ -781,7 +799,7 @@ export default {
       })
     },
     copyPlanLink() {
-      const plan = this.activePlan
+      const plan = this.shareablePlan
       if (!plan || !this.building) return
       const link = buildPlanShareLink(plan, this.building.id, BASE_URL)
       uni.setClipboardData({
@@ -793,7 +811,7 @@ export default {
       })
     },
     copyPlanH5Demo() {
-      const plan = this.activePlan
+      const plan = this.shareablePlan
       if (!plan || !this.building) return
       const link = buildPlanH5DemoLink(plan, this.building, BASE_URL)
       uni.setClipboardData({
@@ -803,11 +821,6 @@ export default {
           this.closePlanShare()
         }
       })
-    },
-    previewMasterPlan() {
-      const src = this.masterPlanSrc
-      if (!src) return
-      uni.previewImage({ urls: [src], current: src })
     },
     albumImageSrc(item) {
       return resolveAdminPublicAsset(item && item.image, BASE_URL)
@@ -1551,13 +1564,49 @@ export default {
 .plan-panel {
   min-height: 50vh;
   padding-top: 8px;
-  padding-bottom: 80px;
+  padding-bottom: 100px;
+}
+.plan-type-filters {
+  white-space: nowrap;
+  margin-bottom: 12px;
+}
+.plan-type-pill {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 6px 14px;
+  font-size: 13px;
+  color: #666;
+  background: #f0eeec;
+  border-radius: 16px;
+}
+.plan-type-pill.active {
+  color: #fff;
+  background: #3d6fb6;
 }
 .plan-empty {
   text-align: center;
   color: #aaa;
   font-size: 14px;
   padding: 48px 16px;
+}
+.plan-list-card {
+  position: relative;
+  margin-bottom: 12px;
+  padding: 20px 16px 18px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.05);
+  text-align: center;
+}
+.plan-type-tag {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #3d6fb6;
+  background: #e8f0fb;
+  border-radius: 4px;
 }
 .plan-card {
   margin-top: 24px;
@@ -1585,6 +1634,16 @@ export default {
 .plan-file-icon--doc,
 .plan-file-icon--word {
   background: linear-gradient(145deg, #4dabf7 0%, #1971c2 100%);
+}
+.plan-file-icon--xls,
+.plan-file-icon--xlsx,
+.plan-file-icon--excel {
+  background: linear-gradient(145deg, #51cf66 0%, #2b8a3e 100%);
+}
+.plan-file-icon--cad,
+.plan-file-icon--dwg,
+.plan-file-icon--dxf {
+  background: linear-gradient(145deg, #868e96 0%, #495057 100%);
 }
 .plan-file-letter {
   font-size: 28px;
@@ -1631,30 +1690,53 @@ export default {
   font-size: 14px;
   color: #c45c26;
 }
-.plan-share-fab {
+.plan-fab-row {
   position: fixed;
   right: 16px;
   bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  z-index: 18;
+}
+.plan-fab {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #be2d22;
-  box-shadow: 0 4px 14px rgba(190, 45, 34, 0.4);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  z-index: 18;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
-.plan-share-fab-icon {
+.plan-fab--add {
+  background: #fff;
+}
+.plan-fab-plus {
+  font-size: 22px;
+  color: #3d6fb6;
+  line-height: 1;
+  font-weight: 300;
+}
+.plan-fab--share {
+  background: #be2d22;
+  box-shadow: 0 4px 14px rgba(190, 45, 34, 0.4);
+}
+.plan-fab-icon {
   font-size: 18px;
   color: #fff;
   line-height: 1;
 }
-.plan-share-fab-text {
+.plan-fab-label {
   font-size: 11px;
-  color: #fff;
   margin-top: 2px;
+}
+.plan-fab--add .plan-fab-label {
+  color: #666;
+}
+.plan-fab--share .plan-fab-label {
+  color: #fff;
 }
 .plan-share-mask {
   position: fixed;

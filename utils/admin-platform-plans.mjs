@@ -1,5 +1,6 @@
 import { sameBuildingId } from './admin-platform-building-match.mjs'
-import { loadPlans } from './admin-platform-store.mjs'
+import { loadPlans, savePlans } from './admin-platform-store.mjs'
+import { earlyProductTypeLabel } from './early-stage-product.mjs'
 
 export function planDemoFileName(building = {}) {
   const name = String(building.name || '楼盘').trim()
@@ -52,4 +53,22 @@ export function buildPlanH5DemoLink(plan, building = {}, baseUrl = 'https://ai.h
   const name = encodeURIComponent(building.name || plan.estate || '')
   const file = encodeURIComponent(plan.fileName || '')
   return `${root}/h5/demo/building-plan?estate=${name}&file=${file}`
+}
+
+export function filterPlans(rows, { productTypeFilter = '全部' } = {}) {
+  const list = Array.isArray(rows) ? rows : []
+  const filter = String(productTypeFilter || '').trim()
+  if (!filter || filter === '全部') return list
+  return list.filter((row) => earlyProductTypeLabel(row) === filter)
+}
+
+export function savePlansForBuilding(buildingId, estateName, rows) {
+  const id = String(buildingId ?? '')
+  const name = String(estateName || '').trim()
+  const others = loadPlans().filter((row) => {
+    const sameBuilding = Boolean(id) && sameBuildingId(row.buildingId, id)
+    const sameEstate = Boolean(name) && String(row.estate || '').trim() === name
+    return !sameBuilding && !sameEstate
+  })
+  return savePlans([...(rows || []), ...others])
 }

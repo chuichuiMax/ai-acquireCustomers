@@ -8,6 +8,7 @@
  * 本模块负责按「数据集名称」打包/解包，与 PC 约定一致。
  */
 import { ADMIN_PLATFORM_STORAGE_KEYS } from './admin-platform-storage-keys.mjs'
+import { dedupeBuildingSweepBlocks } from './building-sweep-blocks.mjs'
 
 export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
   'buildings',
@@ -27,6 +28,7 @@ export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
 ])
 
 const LIST_DATASETS = [
+  'plans',
   'buildingNews',
   'buildingSweeps',
   'buildingSweepBlocks',
@@ -182,7 +184,7 @@ function unionIds(left, right) {
   return merged
 }
 
-function mergeBundles(local, remote) {
+export function mergeBundles(local, remote) {
   const merged = { ...remote }
   for (const name of ADMIN_PLATFORM_DATASET_NAMES) {
     if (name === 'deletedRowIds') continue
@@ -190,7 +192,9 @@ function mergeBundles(local, remote) {
     const right = remote?.[name]
     if (LIST_DATASETS.includes(name)) {
       if (left == null && right == null) continue
-      merged[name] = mergeLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])
+      let list = mergeLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])
+      if (name === 'buildingSweepBlocks') list = dedupeBuildingSweepBlocks(list)
+      merged[name] = list
     } else if (right == null && left != null) {
       merged[name] = left
     }

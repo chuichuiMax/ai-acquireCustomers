@@ -631,6 +631,13 @@ export const mpEstateBuildingApi = {
       filePath,
       name: 'file'
     }),
+  /** 前期产品附件：OSS public，与 PC plan-files 同源 */
+  uploadPlanFile: (filePath) =>
+    uploadFile({
+      url: '/api/mp/estate-buildings/plan-files/upload',
+      filePath,
+      name: 'file'
+    }),
   listUnitGalleries: (buildingId, params = {}) => {
     const query = Object.entries(params)
       .filter(([, value]) => value !== '' && value != null)

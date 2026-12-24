@@ -65,3 +65,8 @@ test('mpEstateBuildingApi uses /api/mp/estate-buildings', () => {
   assert.match(src, /\/api\/mp\/estate-buildings/)
   assert.doesNotMatch(src, /\/api\/estate-buildings/)
 })
+
+test('mpEstateBuildingApi uploadPlanFile proxies plan-files upload', () => {
+  const src = fs.readFileSync(new URL('../apis/mp.js', import.meta.url), 'utf8')
+  assert.match(src, /uploadPlanFile[\s\S]*?\/api\/mp\/estate-buildings\/plan-files\/upload/)
+})

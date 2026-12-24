@@ -16,22 +16,6 @@
         >{{ tab }}</text>
       </view>
 
-      <view class="select-card">
-        <text class="select-line">{{ addressLine }}</text>
-        <text v-if="unitLabel" class="select-sub">{{ unitLabel }}</text>
-        <view class="select-toolbar">
-          <text class="select-hint">勾选图片，用于生成 H5 分享页</text>
-          <view class="select-actions">
-            <text class="link-btn" @click="selectAll">全选</text>
-            <text class="link-btn" @click="clearSelection">清空</text>
-          </view>
-        </view>
-        <view class="select-meta">
-          <text>共 {{ visibleImages.length }} 张 · 含文件名称与上传时间</text>
-          <text class="selected-count">已选 {{ selectedIds.length }} 张</text>
-        </view>
-      </view>
-
       <view v-if="visibleImages.length" class="photo-grid">
         <view v-for="item in visibleImages" :key="item.id" class="photo-card">
           <view class="photo-frame" @click="toggleSelect(item.id)">
@@ -49,10 +33,6 @@
         <text>当前分类还没有图片</text>
       </view>
 
-      <view class="upload-tip">
-        <text class="tip-icon">ⓘ</text>
-        <text class="tip-text">点击底部「上传」：毛坯图 / 效果图需选择空间，平面图不显示空间选项。</text>
-      </view>
       <view class="scroll-pad" :style="{ height: scrollPadHeight + 'px' }" />
     </scroll-view>
 
@@ -254,12 +234,6 @@ export default {
         this.selectedIds = [...this.selectedIds, id]
       }
     },
-    selectAll() {
-      this.selectedIds = this.visibleImages.map((item) => item.id)
-    },
-    clearSelection() {
-      this.selectedIds = []
-    },
     preview(item) {
       const src = this.imageSrc(item)
       if (!src) return
@@ -410,59 +384,6 @@ export default {
   font-weight: 600;
   border-bottom: 2px solid #e83b35;
 }
-.select-card {
-  margin: 10px 12px 0;
-  padding: 12px 14px;
-  background: #fff;
-  border-radius: 10px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-}
-.select-line {
-  display: block;
-  font-size: 13px;
-  color: #222;
-}
-.select-sub {
-  display: block;
-  margin-top: 2px;
-  font-size: 12px;
-  color: #888;
-}
-.select-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-}
-.select-hint {
-  flex: 1;
-  font-size: 12px;
-  color: #666;
-  line-height: 1.4;
-}
-.select-actions {
-  display: flex;
-  flex-shrink: 0;
-  gap: 14px;
-}
-.link-btn {
-  font-size: 13px;
-  color: #e83b35;
-}
-.select-meta {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 10px;
-  font-size: 11px;
-  color: #999;
-  gap: 8px;
-}
-.selected-count {
-  color: #e83b35;
-  flex-shrink: 0;
-}
 .photo-grid {
   display: flex;
   flex-wrap: wrap;
@@ -535,18 +456,6 @@ export default {
   text-align: center;
   color: #999;
   font-size: 14px;
-}
-.upload-tip {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 16px 14px;
-  font-size: 11px;
-  color: #999;
-  line-height: 1.45;
-}
-.tip-icon {
-  flex-shrink: 0;
 }
 .footer {
   position: fixed;
