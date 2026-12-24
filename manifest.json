@@ -52,6 +52,11 @@
     "mp-weixin" : {
         "__usePrivacyCheck" : true,
         "appid" : "wxbc1fd0b5d620f2c6",
+        "permission": {
+            "scope.record": {
+                "desc": "用于录制口播本人声音"
+            }
+        },
         "setting" : {
             "urlCheck" : false
         },

@@ -23,24 +23,26 @@
         <view
           class="video-mode"
           :class="{ active: videoMode === 'production' }"
-          @click="videoMode = 'production'"
+          @click="switchVideoMode('production')"
         >
           <text class="video-mode-text">自由创作</text>
         </view>
         <view
           class="video-mode"
           :class="{ active: videoMode === 'talking' }"
-          @click="videoMode = 'talking'"
+          @click="switchVideoMode('talking')"
         >
           <text class="video-mode-text">口播视频</text>
         </view>
       </view>
       <video-production-form
         v-if="videoMode === 'production'"
+        ref="videoForm"
         :reuse-draft="videoReuseDraft"
+        :initial-cases="sharedCaseImages"
         @reuse-applied="videoReuseDraft = null"
       />
-      <talking-video-form v-else />
+      <talking-video-form v-else ref="videoForm" :initial-cases="sharedCaseImages" />
     </view>
 
     <view v-else-if="!typeStepDone" class="block type-step">
@@ -547,6 +549,7 @@ export default {
       activeEntry: '装修家居',
       videoMode: 'production',
       videoReuseDraft: null,
+      sharedCaseImages: [],
       serviceEntry: '装修家居',
       typeStepDone: false,
       entries: [
@@ -875,6 +878,14 @@ export default {
     mediaUrl,
     thumbUrl,
     galleryThumbUrl,
+    switchVideoMode(next) {
+      if (next === this.videoMode) return
+      const form = this.$refs.videoForm
+      if (form && typeof form.getCaseImages === 'function') {
+        this.sharedCaseImages = form.getCaseImages()
+      }
+      this.videoMode = next
+    },
     templateCardSrc(item) {
       const source = this.templateCardOriginalSrc(item)
       if (!source) return ''

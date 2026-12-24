@@ -738,6 +738,11 @@ export const mpVideoApi = {
   quote: (data) => request({ url: '/api/mp/video/quote', method: 'POST', data }),
   createJobs: (data) => request({ url: '/api/mp/video/jobs', method: 'POST', data }),
   createTalkingJob: (data) => request({ url: '/api/mp/video/talking/jobs', method: 'POST', data }),
+  listTalkingVoices: () => request({ url: '/api/mp/video/talking/voices' }),
+  uploadTalkingVoice: (filePath) =>
+    uploadFile({ url: '/api/mp/video/talking/voices', filePath, name: 'file' }),
+  deleteTalkingVoice: (voiceId) =>
+    request({ url: `/api/mp/video/talking/voices/${encodeURIComponent(voiceId)}`, method: 'DELETE' }),
   listJobs: (status, kind) => {
     const query = []
     if (status) query.push(`status=${encodeURIComponent(status)}`)

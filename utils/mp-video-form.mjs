@@ -1,4 +1,17 @@
 export const MP_VIDEO_MAX_MATERIALS = 8
+export const MP_TALKING_MAX_CASES = 6
+
+export function sharedVideoCaseImages(items, maxCount = MP_VIDEO_MAX_MATERIALS) {
+  return (items || [])
+    .filter((item) => item && item.id)
+    .slice(0, maxCount)
+    .map((item) => ({
+      id: item.id,
+      name: item.name || '案例图',
+      preview: item.preview || '',
+      role: item.role || 'reference'
+    }))
+}
 const SECONDS_PER_IMAGE = 3
 const VISUAL_TAG_GROUP_CODES = ['camera', 'rhythm', 'light', 'mood']
 const DEFAULT_VIDEO_TAG_COMBOS = [
@@ -10,7 +23,7 @@ const DEFAULT_VIDEO_TAG_COMBOS = [
   { name: '动感卡点', groups: { camera: ['低角度跟拍'], rhythm: ['快切卡点'], light: ['明暗对比'], mood: ['高级质感'] } }
 ]
 
-export function durationForImageCount(options, imageCount) {
+export function durationForImageCount(options, imageCount, secondsPerImage = SECONDS_PER_IMAGE) {
   const list = (options || [])
     .map((item) => ({ item, seconds: Number(item.value) }))
     .filter((row) => Number.isFinite(row.seconds) && row.seconds > 0)
@@ -21,7 +34,8 @@ export function durationForImageCount(options, imageCount) {
     const fallback = (options || []).find((item) => item.is_default) || options[0]
     return fallback?.value || ''
   }
-  const need = count * SECONDS_PER_IMAGE
+  const perImage = Number(secondsPerImage) > 0 ? Number(secondsPerImage) : SECONDS_PER_IMAGE
+  const need = count * perImage
   const matched = list.find((row) => row.seconds >= need)
   return (matched || list[list.length - 1]).item.value
 }
@@ -104,15 +118,22 @@ export function stabilizeVideoJob(prev, next) {
     nextCover.playback_url = prevCover.playback_url
   }
   nextResult.cover = nextCover
-  const prevImages = new Map((prev.images || []).map((item) => [item.id, item]))
-  const images = (next.images || []).map((item) => {
-    const old = prevImages.get(item.id)
-    if (sameVideoMedia(old, item) && old && old.playback_url) {
-      return { ...item, playback_url: old.playback_url }
-    }
-    return item
-  })
-  return { ...next, result: nextResult, images }
+  const reuseSignedImages = (prevList, nextList) => {
+    const prevImages = new Map((prevList || []).map((item) => [item.id, item]))
+    return (nextList || []).map((item) => {
+      const old = prevImages.get(item.id)
+      if (sameVideoMedia(old, item) && old && old.playback_url) {
+        return { ...item, playback_url: old.playback_url }
+      }
+      return item
+    })
+  }
+  const images = reuseSignedImages(prev.images, next.images)
+  const stabilized = { ...next, result: nextResult, images }
+  if (Array.isArray(next.case_images)) {
+    stabilized.case_images = reuseSignedImages(prev.case_images, next.case_images)
+  }
+  return stabilized
 }
 
 export function quoteVideoPoints({ catalog, modelId, durationValue, clarityValue, withAudio }) {
@@ -282,6 +303,20 @@ export function videoSpecParts(job) {
   return [options.duration && `${options.duration}秒`, options.aspect, options.clarity, job && job.with_audio ? '有声' : '无声'].filter(
     Boolean
   )
+}
+
+export function videoStyleName(job) {
+  return String((job && job.combo_name) || '').trim()
+}
+
+export function videoStyleTagNames(job) {
+  return ((job && job.tags) || []).map((item) => String((item && item.name) || '').trim()).filter(Boolean)
+}
+
+export function videoStyleContents(job) {
+  return ((job && job.tags) || [])
+    .map((item) => String((item && (item.prompt_text || item.name)) || '').trim())
+    .filter(Boolean)
 }
 
 export function videoPixelSize(job) {

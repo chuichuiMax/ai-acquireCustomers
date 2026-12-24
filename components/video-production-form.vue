@@ -73,7 +73,7 @@
       </template>
     </view>
 
-    <view class="block">
+    <view v-if="subtitleSwitchEnabled" class="block">
       <view class="field-head">
         <text class="block-title">生成字幕</text>
         <switch :checked="form.subtitle_enabled" color="#BE2D22" @change="onSubtitleSwitch" />
@@ -342,6 +342,7 @@ import { mpContentApi, mpVideoApi } from '../apis/mp'
 import { errorMessage, mediaUrl } from '../utils/request'
 import {
   MP_VIDEO_MAX_MATERIALS,
+  sharedVideoCaseImages,
   aspectNote,
   aspectStyle,
   buildVideoCreatePayload,
@@ -366,7 +367,8 @@ export default {
   name: 'VideoProductionForm',
   components: { GalleryMaterialPicker },
   props: {
-    reuseDraft: { type: Object, default: null }
+    reuseDraft: { type: Object, default: null },
+    initialCases: { type: Array, default: () => [] }
   },
   data() {
     return {
@@ -392,6 +394,7 @@ export default {
         subtitle_lines: []
       },
       selectedImages: [],
+      subtitleEditorOpen: false,
       promptOpen: false,
       visualDetailOpen: false,
       visualTab: 'camera',
@@ -408,8 +411,7 @@ export default {
       maxVisibleAudios: 3,
       insertedPrompts: {},
       libraryOpen: false,
-      catalogReady: false,
-      subtitleEditorOpen: false
+      catalogReady: false
     }
   },
   computed: {
@@ -447,17 +449,8 @@ export default {
     tagCombos() {
       return resolveTagCombos(this.catalog)
     },
-    showVisualDetail() {
-      return !this.tagCombos.length || this.visualDetailOpen
-    },
-    activeVisualGroup() {
-      return this.visualGroups.find((item) => item.code === this.visualTab) || this.visualGroups[0] || null
-    },
-    activeVisualTags() {
-      return (this.activeVisualGroup && this.activeVisualGroup.tags) || []
-    },
-    canSubmit() {
-      return canSubmitVideo({ form: this.form, images: this.selectedImages })
+    subtitleSwitchEnabled() {
+      return this.catalog.subtitle_switch_enabled === true
     },
     subtitleLimit() {
       return subtitleSegmentLimit(this.form.duration, this.selectedImages.length)
@@ -473,6 +466,18 @@ export default {
         })
         .filter(Boolean)
         .join(' · ')
+    },
+    showVisualDetail() {
+      return !this.tagCombos.length || this.visualDetailOpen
+    },
+    activeVisualGroup() {
+      return this.visualGroups.find((item) => item.code === this.visualTab) || this.visualGroups[0] || null
+    },
+    activeVisualTags() {
+      return (this.activeVisualGroup && this.activeVisualGroup.tags) || []
+    },
+    canSubmit() {
+      return canSubmitVideo({ form: this.form, images: this.selectedImages })
     },
     quotedPoints() {
       const points = quoteVideoPoints({
@@ -492,6 +497,7 @@ export default {
     'selectedImages.length'(count) {
       const next = durationForImageCount(this.options.duration, count)
       if (next) this.form.duration = next
+      this.syncSubtitleLines()
     },
     'form.clarity'() {
       this.refreshQuote()
@@ -559,6 +565,10 @@ export default {
         const [catalog, points] = await Promise.all([mpVideoApi.catalog(), mpVideoApi.points()])
         this.catalog = catalog || this.catalog
         this.points = points || {}
+        if (!this.subtitleSwitchEnabled) {
+          this.form.subtitle_enabled = false
+          this.subtitleEditorOpen = false
+        }
         if (!this.form.prompt) this.form.prompt = catalog.default_prompt || ''
         if (!this.visualTab && this.visualGroups[0]) this.visualTab = this.visualGroups[0].code
         const defaults = catalog.options || {}
@@ -576,7 +586,10 @@ export default {
         }
         this.catalogReady = true
         if (this.reuseDraft) this.applyReuse(this.reuseDraft)
-        else await this.refreshQuote()
+        else {
+          this.applyInitialCases()
+          await this.refreshQuote()
+        }
       } catch (error) {
         uni.showToast({ title: errorMessage(error), icon: 'none' })
       }
@@ -622,6 +635,7 @@ export default {
       }
       this.insertedPrompts = inserted
       this.selectedImages = images
+      this.syncSubtitleLines()
       this.form.duration = this.optionValue(this.options.duration, draft.duration)
       this.syncComboId()
       this.promptOpen = Boolean(String(draft.prompt || '').trim())
@@ -654,7 +668,6 @@ export default {
       if (!this.canMoveImage(item, direction)) return
       const index = this.selectedImages.findIndex((row) => row.id === item.id)
       this.selectedImages = moveSelectedImage(this.selectedImages, index, direction)
-      this.form.subtitle_lines = moveSelectedImage(this.form.subtitle_lines, index, direction)
     },
     onRoleChange(item, event) {
       const option = ROLE_OPTIONS[event.detail.value]
@@ -665,11 +678,19 @@ export default {
       }
       this.form.cover_image_id = item.id
     },
+    applyInitialCases() {
+      const images = sharedVideoCaseImages(this.initialCases, this.maxMaterials)
+      if (!images.length) return
+      this.selectedImages = images
+      this.syncSubtitleLines()
+      this.form.cover_image_id = images[0].id
+    },
+    getCaseImages() {
+      return sharedVideoCaseImages(this.selectedImages, this.maxMaterials)
+    },
     clearMaterials() {
       this.selectedImages = []
       this.form.cover_image_id = ''
-      this.form.subtitle_lines = []
-      this.subtitleEditorOpen = false
     },
     previewSelected(index) {
       const urls = this.selectedImages.map((item) => item.preview).filter(Boolean)
@@ -918,7 +939,6 @@ export default {
               ...this.selectedImages,
               { id: localId, name: '上传中', preview: filePath, role: 'reference' }
             ]
-            this.syncSubtitleLines()
             try {
               const uploaded = await mpContentApi.uploadCover(filePath, 'uncategorized')
               const id = uploaded.library_item_id || ''
@@ -936,7 +956,6 @@ export default {
               if (!this.form.cover_image_id) this.form.cover_image_id = id
             } catch (error) {
               this.selectedImages = this.selectedImages.filter((item) => item.id !== localId)
-              this.syncSubtitleLines()
               uni.showToast({ title: error.message || errorMessage(error), icon: 'none' })
               break
             }
@@ -955,14 +974,8 @@ export default {
       const locals = this.selectedImages.filter((item) => String(item.id || '').startsWith('local-'))
       const room = Math.max(0, this.maxMaterials - locals.length)
       const drafted = (draft || []).slice(0, room)
-      const previous = this.selectedImages
-      const previousLines = this.form.subtitle_lines || []
       this.selectedImages = [...locals, ...drafted].slice(0, this.maxMaterials)
-      const lineById = {}
-      previous.forEach((item, index) => {
-        if (item && item.id) lineById[item.id] = previousLines[index] || ''
-      })
-      this.form.subtitle_lines = this.selectedImages.map((item) => lineById[item.id] || '')
+      this.syncSubtitleLines()
       if (!this.selectedImages.some((item) => item.id === this.form.cover_image_id)) {
         this.form.cover_image_id =
           this.selectedImages.find((item) => !String(item.id).startsWith('local-'))?.id || ''
@@ -972,8 +985,14 @@ export default {
     },
     async submit() {
       if (!this.canSubmit || this.submitting) return
+      const modelId = defaultVideoModelId(this.catalog)
+      if (!modelId) {
+        uni.showToast({ title: '暂无可用视频模型', icon: 'none' })
+        return
+      }
+      const subtitleOn = this.subtitleSwitchEnabled && this.form.subtitle_enabled
       const subtitleError = subtitleSubmitError({
-        enabled: this.form.subtitle_enabled,
+        enabled: subtitleOn,
         lines: this.form.subtitle_lines,
         images: this.selectedImages,
         duration: this.form.duration
@@ -982,15 +1001,10 @@ export default {
         uni.showToast({ title: subtitleError, icon: 'none' })
         return
       }
-      const modelId = defaultVideoModelId(this.catalog)
-      if (!modelId) {
-        uni.showToast({ title: '暂无可用视频模型', icon: 'none' })
-        return
-      }
       this.submitting = true
       try {
         const payload = buildVideoCreatePayload({
-          form: this.form,
+          form: { ...this.form, subtitle_enabled: subtitleOn },
           images: this.selectedImages,
           modelId
         })

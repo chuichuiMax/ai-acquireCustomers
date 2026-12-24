@@ -65,11 +65,34 @@
           <text class="hint">画面里只有一个人，不要墨镜、口罩或帽檐遮挡面部。</text>
           <text class="hint">光线均匀，面部清晰。服装会作为出镜穿着。</text>
         </view>
-        <view class="consent-row" @click="consented = !consented">
-          <view class="consent-check" :class="{ on: consented }">
-            <text v-if="consented" class="consent-mark">✓</text>
+      </template>
+    </view>
+
+    <view v-if="ownVoiceEnabled" class="block">
+      <view class="field-head">
+        <text class="block-title">本人声音</text>
+        <switch :checked="useOwnVoice" color="#BE2D22" @change="onOwnVoiceSwitch" />
+      </view>
+      <text class="hint">开启后用你的声纹。上传过的声纹会保存，下次可以直接选用</text>
+      <text v-if="useLikeness && useOwnVoice" class="hint">本人形象口播：万相 15 秒内用克隆声音，超过 15 秒和 HappyWan 用这段录音作音色参考</text>
+      <template v-if="useOwnVoice">
+        <view
+          v-for="item in ownVoices"
+          :key="item.id"
+          class="voice-option"
+          :class="{ on: ownVoiceId === item.id }"
+          @click="ownVoiceId = item.id"
+        >
+          <text>{{ item.name }}</text>
+          <view class="voice-meta">
+            <text class="voice-seconds">{{ Math.round(item.duration_seconds || 0) }}秒</text>
+            <text class="voice-delete" @click.stop="removeOwnVoice(item)">删除</text>
           </view>
-          <text class="consent-text">这是本人，或已获得本人授权</text>
+        </view>
+        <text v-if="!ownVoices.length" class="hint">还没有保存的声纹，请先录一段或上传录音</text>
+        <view class="voice-actions">
+          <text class="voice-btn" @click="toggleRecord">{{ recording ? '停止录音' : '录一段' }}</text>
+          <text class="voice-btn" @click="pickOwnVoiceFile">上传录音</text>
         </view>
       </template>
     </view>
@@ -107,7 +130,7 @@
       </view>
     </view>
 
-    <view class="block">
+    <view v-if="subtitleSwitchEnabled" class="block">
       <view class="field-head">
         <text class="block-title">空间字幕</text>
         <switch :checked="subtitleEnabled" color="#BE2D22" @change="onSubtitleSwitch" />
@@ -192,25 +215,39 @@
 <script>
 import { mpContentApi, mpVideoApi } from '../apis/mp'
 import GalleryMaterialPicker from './gallery-material-picker.vue'
-import { clarityNote, durationForImageCount, moveSelectedImage } from '../utils/mp-video-form.mjs'
+import {
+  MP_TALKING_MAX_CASES,
+  clarityNote,
+  durationForImageCount,
+  moveSelectedImage,
+  sharedVideoCaseImages
+} from '../utils/mp-video-form.mjs'
 import { errorMessage, galleryThumbUrl, mediaUrl, thumbUrl } from '../utils/request'
 
 export default {
   name: 'TalkingVideoForm',
   components: { GalleryMaterialPicker },
+  props: {
+    initialCases: { type: Array, default: () => [] }
+  },
   data() {
     return {
-      maxCases: 5,
+      maxCases: MP_TALKING_MAX_CASES,
       catalog: { models: [], options: {} },
       points: {},
       cases: [],
       portrait: null,
       useLikeness: false,
-      consented: false,
+      useOwnVoice: false,
+      ownVoices: [],
+      ownVoiceId: '',
+      recording: false,
+      voiceUploading: false,
+      voiceDeletingId: '',
       duration: '',
       clarity: '',
-      subtitleEnabled: false,
       withCover: true,
+      subtitleEnabled: false,
       coverTitle: '',
       coverSubtitle: '',
       requirements: '',
@@ -245,12 +282,28 @@ export default {
       const cover = this.withCover ? Number(this.catalog.cover_points || 0) : 0
       return Math.round((Number(rate) * Number(this.duration) + cover) * 100) / 100
     },
+    ownVoiceEnabled() {
+      return this.catalog.own_voice_enabled === true
+    },
+    ownVoiceOn() {
+      return this.ownVoiceEnabled && this.useOwnVoice
+    },
+    subtitleSwitchEnabled() {
+      if (this.catalog.subtitle_switch_enabled !== true) return false
+      const styles = this.catalog.subtitle_styles
+      if (!styles) return true
+      return styles.some((item) => item.id === 'dot-center' && item.enabled !== false)
+    },
+    subtitleOn() {
+      return this.subtitleSwitchEnabled && this.subtitleEnabled
+    },
     canSubmit() {
       if (!this.cases.length || !this.duration || !this.clarity || this.submitting) return false
       if (this.cases.some((item) => String(item.id).startsWith('local-'))) return false
       if (this.useLikeness) {
-        if (!this.portrait || String(this.portrait.id).startsWith('local-') || !this.consented) return false
+        if (!this.portrait || String(this.portrait.id).startsWith('local-')) return false
       }
+      if (this.ownVoiceOn && !this.ownVoiceId) return false
       if (this.withCover && (!String(this.coverTitle || '').trim() || !String(this.coverSubtitle || '').trim())) return false
       return true
     }
@@ -260,7 +313,7 @@ export default {
   },
   watch: {
     'cases.length'(count) {
-      const next = durationForImageCount((this.catalog.options && this.catalog.options.duration) || [], count)
+      const next = durationForImageCount((this.catalog.options && this.catalog.options.duration) || [], count, 4)
       if (next) this.duration = next
     }
   },
@@ -290,6 +343,18 @@ export default {
           const item = (defaults.clarity || []).find((row) => row.is_default) || (defaults.clarity || [])[0]
           if (item) this.clarity = item.value
         }
+        this.applyInitialCases()
+        if (!this.ownVoiceEnabled) {
+          this.useOwnVoice = false
+          this.ownVoiceId = ''
+        } else {
+          try {
+            await this.loadOwnVoices()
+          } catch (error) {
+            this.ownVoices = []
+          }
+        }
+        if (!this.subtitleSwitchEnabled) this.subtitleEnabled = false
       } catch (error) {
         uni.showToast({ title: errorMessage(error) || '加载失败', icon: 'none' })
       }
@@ -298,14 +363,112 @@ export default {
       this.useLikeness = Boolean(event.detail.value)
       if (!this.useLikeness) {
         this.clearPortrait()
-        this.consented = false
       }
     },
-    onSubtitleSwitch(event) {
-      this.subtitleEnabled = Boolean(event.detail.value)
+    onOwnVoiceSwitch(event) {
+      this.useOwnVoice = Boolean(event.detail.value)
+      if (this.useOwnVoice && !this.ownVoiceId && this.ownVoices[0]) this.ownVoiceId = this.ownVoices[0].id
+    },
+    async loadOwnVoices() {
+      const data = await mpVideoApi.listTalkingVoices()
+      this.ownVoices = (data && data.items) || []
+      if (!this.ownVoices.some((item) => item.id === this.ownVoiceId)) {
+        this.ownVoiceId = this.ownVoices[0] ? this.ownVoices[0].id : ''
+      }
+    },
+    removeOwnVoice(item) {
+      if (!item || this.voiceDeletingId) return
+      uni.showModal({
+        title: '删除录音',
+        content: '删除后这条录音不会再出现在列表里。正在生成中的视频如果还在用它，需要等任务结束。',
+        confirmText: '删除',
+        success: async ({ confirm }) => {
+          if (!confirm) return
+          this.voiceDeletingId = item.id
+          try {
+            await mpVideoApi.deleteTalkingVoice(item.id)
+            if (this.ownVoiceId === item.id) this.ownVoiceId = ''
+            await this.loadOwnVoices()
+            uni.showToast({ title: '录音已删除', icon: 'none' })
+          } catch (error) {
+            uni.showToast({ title: errorMessage(error) || '录音删除失败', icon: 'none' })
+          } finally {
+            this.voiceDeletingId = ''
+          }
+        }
+      })
+    },
+    toggleRecord() {
+      if (this.voiceUploading) return
+      if (typeof uni.getRecorderManager !== 'function') {
+        uni.showToast({ title: '当前环境不能录音，请上传录音文件', icon: 'none' })
+        return
+      }
+      if (!this.recorder) {
+        this.recorder = uni.getRecorderManager()
+        this.recorder.onStop((result) => {
+          this.recording = false
+          if (result && result.tempFilePath) this.uploadOwnVoice(result.tempFilePath, '本人录音.mp3')
+        })
+        this.recorder.onError(() => {
+          this.recording = false
+          uni.showToast({ title: '录音失败', icon: 'none' })
+        })
+      }
+      if (this.recording) {
+        this.recorder.stop()
+        return
+      }
+      this.recording = true
+      this.recorder.start({ duration: 20000, format: 'mp3', sampleRate: 16000 })
+    },
+    pickOwnVoiceFile() {
+      if (this.voiceUploading) return
+      const chooser = typeof uni.chooseMessageFile === 'function' ? uni.chooseMessageFile : uni.chooseFile
+      if (typeof chooser !== 'function') {
+        uni.showToast({ title: '当前环境不能选择录音文件', icon: 'none' })
+        return
+      }
+      chooser({
+        count: 1,
+        type: 'file',
+        extension: ['mp3', 'wav', 'm4a'],
+        success: (result) => {
+          const file = ((result && result.tempFiles) || [])[0]
+          const path = file && (file.path || file.tempFilePath)
+          if (path) this.uploadOwnVoice(path, (file && file.name) || '本人录音.mp3')
+        }
+      })
+    },
+    async uploadOwnVoice(filePath, filename) {
+      this.voiceUploading = true
+      try {
+        const saved = await mpVideoApi.uploadTalkingVoice(filePath, filename)
+        await this.loadOwnVoices()
+        if (saved && saved.id) this.ownVoiceId = saved.id
+        uni.showToast({ title: '声纹已保存，下次可以直接选用', icon: 'none' })
+      } catch (error) {
+        uni.showToast({ title: errorMessage(error) || '声纹保存失败', icon: 'none' })
+      } finally {
+        this.voiceUploading = false
+      }
     },
     onCoverSwitch(event) {
       this.withCover = Boolean(event.detail && event.detail.value)
+    },
+    onSubtitleSwitch(event) {
+      this.subtitleEnabled = Boolean(event.detail && event.detail.value)
+    },
+    applyInitialCases() {
+      const images = sharedVideoCaseImages(this.initialCases, this.maxCases).map((item) => ({
+        id: item.id,
+        name: item.name,
+        preview: item.preview
+      }))
+      if (images.length) this.cases = images
+    },
+    getCaseImages() {
+      return sharedVideoCaseImages(this.cases, this.maxCases)
     },
     clearCases() {
       this.cases = []
@@ -431,11 +594,13 @@ export default {
           image_ids: this.cases.map((item) => item.id),
           portrait_image_id: this.useLikeness && this.portrait ? this.portrait.id : '',
           use_likeness: this.useLikeness,
-          consented: this.useLikeness ? this.consented : false,
+          consented: this.useLikeness,
+          use_own_voice: this.ownVoiceOn,
+          own_voice_id: this.ownVoiceOn ? this.ownVoiceId : '',
           requirements: this.requirements.trim(),
           duration: this.duration,
           clarity: this.clarity,
-          subtitle_enabled: this.subtitleEnabled,
+          subtitle_enabled: this.subtitleOn,
           with_cover: this.withCover,
           cover_title: this.withCover ? this.coverTitle.trim() : '',
           cover_subtitle: this.withCover ? this.coverSubtitle.trim() : ''
@@ -510,6 +675,45 @@ export default {
 }
 .portrait-rules .hint {
   margin-bottom: 2px;
+}
+.voice-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid #eadfd8;
+  border-radius: 10px;
+  color: #2b2422;
+  font-size: 14px;
+}
+.voice-option.on {
+  border-color: #be2d22;
+  background: #fdf4f2;
+  color: #be2d22;
+}
+.voice-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.voice-seconds {
+  color: #8a817c;
+  font-size: 12px;
+}
+.voice-delete {
+  color: #8a817c;
+  font-size: 12px;
+}
+.voice-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 4px;
+}
+.voice-btn {
+  color: #be2d22;
+  font-size: 13px;
 }
 .material-row {
   display: flex;
@@ -692,39 +896,6 @@ export default {
 }
 .cover-subtitle-head {
   margin-top: 16px;
-}
-.consent-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 10px;
-}
-.consent-check {
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  border-radius: 4px;
-  border: 1.5px solid #c4bbb4;
-  background: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  box-sizing: border-box;
-}
-.consent-check.on {
-  border-color: #be2d22;
-  background: #be2d22;
-}
-.consent-mark {
-  color: #fff;
-  font-size: 12px;
-  line-height: 12px;
-}
-.consent-text {
-  color: #6f6661;
-  font-size: 13px;
-  line-height: 20px;
 }
 .submit-spacer {
   height: 118px;
