@@ -21,6 +21,8 @@
           <text class="video-prompt">{{ videoPrompt(item) }}</text>
           <view class="spec-card">
             <text v-for="spec in videoSpecParts(item)" :key="spec" class="spec-chip">{{ spec }}</text>
+            <text v-if="videoStyleName(item)" class="spec-chip">【{{ videoStyleName(item) }}】</text>
+            <text v-for="name in videoStyleTagNames(item)" :key="name" class="spec-chip">{{ name }}</text>
           </view>
           <video
             v-if="videoPlayback(item)"
@@ -128,7 +130,9 @@ import {
   videoHeadline,
   videoPixelSize,
   videoSpecParts,
-  videoStatusLabel
+  videoStatusLabel,
+  videoStyleName,
+  videoStyleTagNames
 } from '../../utils/mp-video-form.mjs'
 
 export default {
@@ -205,6 +209,8 @@ export default {
     },
     videoHeadline,
     videoSpecParts,
+    videoStyleName,
+    videoStyleTagNames,
     videoPixelSize,
     videoPrompt(item) {
       return String(item.prompt || (item.request && item.request.prompt) || '').replace(/\s+/g, ' ').trim() || '-'

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  MP_TALKING_MAX_CASES,
   MP_VIDEO_MAX_MATERIALS,
   buildVideoCreatePayload,
   buildVideoReuseDraft,
@@ -17,6 +18,7 @@ import {
   isVideoCoverReady,
   mergeProductionRecords,
   resolveTagCombos,
+  sharedVideoCaseImages,
   resolveVideoAudioMode,
   sameVideoMedia,
   subtitleSegmentLimit,
@@ -27,7 +29,10 @@ import {
   videoImageRole,
   videoPixelSize,
   videoSpecParts,
-  videoStatusLabel
+  videoStatusLabel,
+  videoStyleContents,
+  videoStyleName,
+  videoStyleTagNames
 } from '../utils/mp-video-form.mjs'
 
 test('duration follows image count at 3 seconds each', () => {
@@ -43,6 +48,20 @@ test('duration follows image count at 3 seconds each', () => {
   assert.equal(durationForImageCount(options, 3), '10')
   assert.equal(durationForImageCount(options, 6), '25')
   assert.equal(durationForImageCount(options.slice(0, 5), 6), '15')
+})
+
+test('talking duration follows image count at 4 seconds each', () => {
+  const options = [
+    { value: '3', is_default: false },
+    { value: '5', is_default: true },
+    { value: '8' },
+    { value: '10' },
+    { value: '15' },
+    { value: '25' }
+  ]
+  assert.equal(durationForImageCount(options, 1, 4), '5')
+  assert.equal(durationForImageCount(options, 3, 4), '15')
+  assert.equal(durationForImageCount(options, 6, 4), '25')
 })
 
 test('video quote uses the model rate per second', () => {
@@ -69,6 +88,10 @@ test('video quote uses the model rate per second', () => {
 
 test('mini program caps video materials at 8', () => {
   assert.equal(MP_VIDEO_MAX_MATERIALS, 8)
+})
+
+test('mini program caps talking case images at 6', () => {
+  assert.equal(MP_TALKING_MAX_CASES, 6)
 })
 
 test('defaultVideoModelId prefers default then first model', () => {
@@ -112,7 +135,15 @@ test('stabilizeVideoJob keeps previous signed urls for the same media object', (
         playback_url: 'https://cdn.example/cover.png?sig=old'
       }
     },
-    images: []
+    images: [],
+    case_images: [
+      {
+        id: 'case_1',
+        bucket_name: 'image',
+        object_name: 'cases/1.jpg',
+        playback_url: 'https://cdn.example/cases/1.jpg?sig=old'
+      }
+    ]
   }
   const next = {
     id: 'vjob_1',
@@ -127,12 +158,21 @@ test('stabilizeVideoJob keeps previous signed urls for the same media object', (
         playback_url: 'https://cdn.example/cover.png?sig=new'
       }
     },
-    images: []
+    images: [],
+    case_images: [
+      {
+        id: 'case_1',
+        bucket_name: 'image',
+        object_name: 'cases/1.jpg',
+        playback_url: 'https://cdn.example/cases/1.jpg?sig=new'
+      }
+    ]
   }
   assert.equal(sameVideoMedia(prev.result.cover, next.result.cover), true)
   const stable = stabilizeVideoJob(prev, next)
   assert.equal(stable.result.playback_url, 'https://cdn.example/a.mp4?sig=old')
   assert.equal(stable.result.cover.playback_url, 'https://cdn.example/cover.png?sig=old')
+  assert.equal(stable.case_images[0].playback_url, 'https://cdn.example/cases/1.jpg?sig=old')
 })
 
 test('videoCoverStatusText shows queued and busy states', () => {
@@ -299,6 +339,7 @@ test('subtitle helpers keep one handwritten line per ready image', () => {
   })
   assert.equal(payload.subtitle_enabled, true)
   assert.deepEqual(payload.subtitle_lines, ['客厅采光很好', '餐厅更显宽敞'])
+  assert.equal(payload.subtitle_text, '客厅采光很好 / 餐厅更显宽敞')
 })
 
 test('buildVideoCreatePayload sends AI auto audio without audio_id', () => {
@@ -355,6 +396,22 @@ test('video record headline, specs, size and reuse draft follow the production c
   assert.equal(formatVideoRelative(job.created_at, now), '6分钟前')
   assert.equal(videoHeadline(job, now), '6分钟前·自由创作·长沙芙蓉店·张三·家装顾问')
   assert.deepEqual(videoSpecParts(job), ['5秒', '9:16', '720P', '无声'])
+  assert.equal(videoStyleName({ combo_name: '晨光治愈' }), '晨光治愈')
+  assert.deepEqual(
+    videoStyleTagNames({
+      tags: [{ name: '镜头缓慢推近' }, { name: '清晨柔光' }]
+    }),
+    ['镜头缓慢推近', '清晨柔光']
+  )
+  assert.deepEqual(
+    videoStyleContents({
+      tags: [
+        { name: '镜头缓慢推近', prompt_text: '镜头缓慢推近整个空间，保持画面稳定。' },
+        { name: '清晨柔光', prompt_text: '清晨柔光倾洒，光线柔和通透。' }
+      ]
+    }),
+    ['镜头缓慢推近整个空间，保持画面稳定。', '清晨柔光倾洒，光线柔和通透。']
+  )
   assert.equal(videoPixelSize(job), '720*1280px')
   assert.equal(formatVideoElapsed(job), '2分30秒')
   assert.equal(formatVideoElapsed({ status: 'queued' }), '--')
@@ -387,6 +444,26 @@ test('resolveTagCombos uses catalog combos and otherwise builds the PC default s
   assert.deepEqual(combos[0].tag_ids, ['c1', 'r1', 'l1', 'm1'])
   assert.deepEqual(combos[2].tag_ids, ['c2', 'r3', 'r1', 'l3', 'm3'])
   assert.equal(resolveTagCombos({ tag_groups: [{ code: 'camera', tags: [{ id: 'c1', name: '镜头缓慢推近' }] }] }).length, 0)
+})
+
+test('shared case images keep order and cap at 8', () => {
+  const items = Array.from({ length: 9 }, (_, index) => ({
+    id: `img-${index + 1}`,
+    name: `图${index + 1}`,
+    preview: `/p/${index + 1}.jpg`
+  }))
+  const shared = sharedVideoCaseImages(items)
+  assert.equal(shared.length, 8)
+  assert.deepEqual(shared.map((item) => item.id), [
+    'img-1',
+    'img-2',
+    'img-3',
+    'img-4',
+    'img-5',
+    'img-6',
+    'img-7',
+    'img-8'
+  ])
 })
 
 test('buildVideoReuseDraft keeps AI auto audio mode', () => {

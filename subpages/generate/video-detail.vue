@@ -27,6 +27,16 @@
           <text class="label">规格</text>
           <text class="value">{{ specs }}</text>
         </view>
+        <view v-if="styleName" class="row">
+          <text class="label">视频风格</text>
+          <text class="value">{{ styleName }}</text>
+        </view>
+        <view v-if="styleContents.length" class="row style-row">
+          <text class="label">标签内容</text>
+          <view class="style-contents">
+            <text v-for="(line, index) in styleContents" :key="index" class="value">{{ line }}</text>
+          </view>
+        </view>
         <view class="row">
           <text class="label">创建时间</text>
           <text class="value">{{ formatCreatedAt(job.created_at) }}</text>
@@ -34,6 +44,19 @@
         <view v-if="job.error_message" class="error">{{ job.error_message }}</view>
       </view>
 
+      <view v-if="caseImages.length" class="card">
+        <text class="section-title">{{ isTalking ? '案例图' : '参考图' }}</text>
+        <view class="case-grid">
+          <image
+            v-for="(item, index) in caseImages"
+            :key="item.id || index"
+            class="case-thumb"
+            :src="item.url"
+            mode="aspectFill"
+            @click="previewCaseImages(index)"
+          />
+        </view>
+      </view>
       <view v-if="isTalking" class="card">
         <text class="section-title">旁白</text>
         <text class="prompt">{{ narrationText }}</text>
@@ -125,7 +148,9 @@ import {
   stabilizeVideoJob,
   videoCoverStatus,
   videoCoverStatusText,
-  videoStatusLabel
+  videoStatusLabel,
+  videoStyleContents,
+  videoStyleName
 } from '../../utils/mp-video-form.mjs'
 
 export default {
@@ -152,6 +177,17 @@ export default {
     },
     isTalking() {
       return isTalkingJob(this.job)
+    },
+    caseImages() {
+      const source = this.isTalking
+        ? (this.job && this.job.case_images) || []
+        : (this.job && this.job.images) || []
+      return source
+        .map((item) => ({
+          id: item && item.id,
+          url: mediaUrl((item && (item.playback_url || item.preview)) || '')
+        }))
+        .filter((item) => item.url)
     },
     narrationText() {
       return (this.job && this.job.narration) || '准备中…'
@@ -197,6 +233,12 @@ export default {
       return [options.duration && `${options.duration}秒`, options.aspect, options.clarity, this.job && this.job.with_audio ? '有声' : '无声']
         .filter(Boolean)
         .join(' · ')
+    },
+    styleName() {
+      return videoStyleName(this.job)
+    },
+    styleContents() {
+      return videoStyleContents(this.job)
     },
     coverUrl() {
       if (!isVideoCoverReady(this.job)) return ''
@@ -273,6 +315,12 @@ export default {
     this.stopPoll()
   },
   methods: {
+    previewCaseImages(index) {
+      const urls = this.caseImages.map((item) => item.url)
+      if (!urls.length) return
+      const current = urls[Math.max(0, Math.min(index, urls.length - 1))]
+      uni.previewImage({ urls, current })
+    },
     formatCreatedAt(value) {
       if (!value) return '-'
       const date = new Date(value)
@@ -448,6 +496,15 @@ export default {
   font-size: 13px;
   word-break: break-all;
 }
+.style-row {
+  align-items: flex-start;
+}
+.style-contents {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .value.is-failed {
   color: #be2d22;
 }
@@ -478,6 +535,17 @@ export default {
   line-height: 20px;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.case-thumb {
+  width: 100%;
+  height: 88px;
+  border-radius: 8px;
+  background: #eee;
 }
 .cover {
   width: 100%;
