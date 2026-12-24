@@ -161,11 +161,29 @@ export function galleryThumbUrl(item, width = 480) {
   return thumbUrl(path, width)
 }
 
+/** 对 `/public/...` 路径分段编码，避免中文/空格导致 `<image>` 加载失败。 */
+export function encodePublicSitePath(path) {
+  const raw = String(path || '').trim()
+  if (!raw || /^https?:\/\//i.test(raw)) return raw
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`
+  return normalized
+    .split('/')
+    .map((segment) => {
+      if (!segment) return segment
+      try {
+        return encodeURIComponent(decodeURIComponent(segment))
+      } catch {
+        return encodeURIComponent(segment)
+      }
+    })
+    .join('/')
+}
+
 // Share assets are intentionally public: WeChat fetches card covers outside the user's session.
 export function publicMediaUrl(path) {
   if (!path) return ''
-  if (/^https?:\/\//.test(path)) return path
-  return `${BASE_URL}${path}`
+  if (/^https?:\/\//i.test(path)) return path
+  return `${BASE_URL}${encodePublicSitePath(path)}`
 }
 
 function validationDetailMessage(detail) {

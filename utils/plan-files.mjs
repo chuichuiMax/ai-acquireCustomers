@@ -25,6 +25,30 @@ export function planKindFromFileName(name = '') {
   return PLAN_FILE_KINDS[ext] || 'ppt'
 }
 
+/** 与 OSS 返回的 estate-plans 路径对齐，便于百科分享与小程序展示 */
+export function planSharePublicPath(url) {
+  let raw = String(url || '').split('?')[0].split('#')[0].trim()
+  if (!raw) return raw
+  if (raw.startsWith('/public/http')) {
+    return planSharePublicPath(raw.slice('/public/'.length))
+  }
+  if (raw.startsWith('/public/')) return raw
+  try {
+    if (/^https?:\/\//i.test(raw)) {
+      const { pathname } = new URL(raw)
+      if (pathname.startsWith('/public/')) return pathname
+      const marker = '/estate-plans/'
+      const idx = pathname.indexOf(marker)
+      if (idx >= 0) return `/public${pathname.slice(idx)}`
+    }
+  } catch {
+    return raw
+  }
+  if (/^estate-plans\//.test(raw)) return `/public/${raw}`
+  if (raw.startsWith('public/')) return `/${raw}`
+  return raw
+}
+
 export function planRecordsFromUploads(uploaded, context) {
   const {
     startId,

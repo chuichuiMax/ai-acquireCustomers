@@ -1,7 +1,9 @@
 import { sameBuildingId } from './admin-platform-building-match.mjs'
 import { loadPlans, savePlans } from './admin-platform-store.mjs'
 import { earlyProductTypeLabel } from './early-stage-product.mjs'
-import { planKindFromFileName } from './plan-files.mjs'
+import { planKindFromFileName, planSharePublicPath } from './plan-files.mjs'
+
+export { planSharePublicPath } from './plan-files.mjs'
 
 export function planDemoFileName(building = {}) {
   const name = String(building.name || '楼盘').trim()
@@ -77,6 +79,39 @@ export function planShareMetaLine(plan = {}) {
   return `上传人：${who} · ${at}`
 }
 
+/** 微信/H5 分享卡片标题：楼盘名称 + 前期产品 */
+export function planShareLinkTitle(plan = {}, building = {}) {
+  const estate = String(building.name || plan.estate || '').trim()
+  return estate ? `${estate}前期产品` : '前期产品'
+}
+
+function planSheetKindFromMedia(mediaKind, url) {
+  if (mediaKind === 'image' || mediaKind === 'video' || mediaKind === 'pdf') return mediaKind
+  if (/\.(docx?|xlsx?|pptx?|dwg|dxf)$/i.test(String(url || ''))) return 'link'
+  return 'image'
+}
+
+/** 勾选前期产品 → 百科 createShare（访客用 getShare 打开，与案例分享同链路） */
+export function buildPlanEncyclopediaSharePayload(plan = {}, building = {}) {
+  const estate = String(building.name || plan.estate || '').trim()
+  const productType = earlyProductTypeLabel(plan)
+  const displayName = planFileDisplayName(plan)
+  const file = planFileEntries(plan)[0]
+  const url = planSharePublicPath(file?.url || plan.fileUrl || '')
+  const mediaKind = planMediaKind(plan)
+  const sheets = []
+  if (url && url.startsWith('/public/')) {
+    sheets.push({
+      title: displayName,
+      url,
+      kind: planSheetKindFromMedia(mediaKind, url)
+    })
+  }
+  const title = estate && productType ? `${estate} · ${productType}` : planShareLinkTitle(plan, building)
+  return { title, parts: [], sheets }
+}
+
+/** @deprecated 请使用百科分享链接（createShare + buildEncyclopediaH5Link） */
 export function buildPlanShareLink(plan, buildingId, baseUrl = 'https://ai.hi-run.net') {
   const root = String(baseUrl || '').replace(/\/$/, '')
   const id = plan && plan.id != null ? plan.id : ''

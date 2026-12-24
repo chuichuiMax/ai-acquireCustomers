@@ -1,4 +1,6 @@
 import { WIKI_FILE_SEED } from './admin-platform-seed.mjs'
+import { unitGalleryShareImagePath } from './admin-platform-unit-galleries.mjs'
+import { planSharePublicPath } from './plan-files.mjs'
 import { loadWikiFilesCached, saveWikiFiles } from './admin-platform-store.mjs'
 
 export const ENCYCLOPEDIA_TYPE_FILTERS = ['全部', 'Word', 'PDF', '图库']
@@ -12,6 +14,7 @@ const ENCYCLOPEDIA_CAD_EXT = /\.(dwg|dxf)(\?|#|$)/i
 const ENCYCLOPEDIA_VIDEO_PATH = /\/videos\/encyclopedia\//i
 const ENCYCLOPEDIA_PDF_PATH = /\/pdfs\/encyclopedia\//i
 const ENCYCLOPEDIA_FILES_PATH = /\/files\/encyclopedia\//i
+const UNIT_GALLERY_VIDEO_PATH = /\/videos\/estate-unit-gallery\//i
 
 export const ENCYCLOPEDIA_DOC_LABELS = {
   pdf: 'PDF',
@@ -71,7 +74,13 @@ export function encyclopediaSheetKind(sheet = {}) {
     return raw
   }
   const url = String(sheet.url || '')
-  if (ENCYCLOPEDIA_VIDEO_EXT.test(url) || ENCYCLOPEDIA_VIDEO_PATH.test(url)) return 'video'
+  if (
+    ENCYCLOPEDIA_VIDEO_EXT.test(url) ||
+    ENCYCLOPEDIA_VIDEO_PATH.test(url) ||
+    UNIT_GALLERY_VIDEO_PATH.test(url)
+  ) {
+    return 'video'
+  }
   if (ENCYCLOPEDIA_PDF_EXT.test(url) || ENCYCLOPEDIA_PDF_PATH.test(url)) return 'pdf'
   if (ENCYCLOPEDIA_WORD_EXT.test(url)) return 'word'
   if (ENCYCLOPEDIA_EXCEL_EXT.test(url)) return 'excel'
@@ -176,7 +185,23 @@ export function encyclopediaImageDisplayUrl(url, publicMediaUrl, mediaUrl) {
   if (!raw || raw === 'pending') return ''
   const publicPath = encyclopediaPublicImagePath(url)
   if (publicPath.startsWith('/public/')) return publicMediaUrl(publicPath)
-  if (/^https?:\/\//i.test(raw)) return raw
+  const unitPublic = unitGalleryShareImagePath(url)
+  if (unitPublic.startsWith('/public/') && /estate-unit-gallery/.test(unitPublic)) {
+    return publicMediaUrl(unitPublic)
+  }
+  const planPublic = planSharePublicPath(url)
+  if (planPublic.startsWith('/public/') && /estate-plans/.test(planPublic)) {
+    return publicMediaUrl(planPublic)
+  }
+  if (/^https?:\/\//i.test(raw)) {
+    const fromAbsolute = unitGalleryShareImagePath(raw)
+    if (fromAbsolute.startsWith('/public/') && /estate-unit-gallery/.test(fromAbsolute)) {
+      return publicMediaUrl(fromAbsolute)
+    }
+    const fromEncyclopedia = encyclopediaPublicImagePath(raw)
+    if (fromEncyclopedia.startsWith('/public/')) return publicMediaUrl(fromEncyclopedia)
+    return raw
+  }
   return typeof mediaUrl === 'function' ? mediaUrl(raw) : ''
 }
 

@@ -241,6 +241,13 @@
                 <image class="plan-doc-icon" :src="planDocIconSrc(plan)" mode="aspectFit" />
                 <text class="plan-doc-kind">{{ planDocKindLabel(plan) }}</text>
               </view>
+              <view
+                class="plan-check"
+                :class="{ on: isPlanSelected(plan.id) }"
+                @click.stop="togglePlanSelect(plan.id)"
+              >
+                <text v-if="isPlanSelected(plan.id)" class="plan-check-mark">✓</text>
+              </view>
             </view>
             <text class="plan-photo-name">{{ planFileDisplayName(plan) }}</text>
             <text class="plan-photo-meta">上传时间：{{ planUploadDateDisplay(plan) }}</text>
@@ -348,7 +355,7 @@
 
     <view v-if="planShareOpen" class="plan-share-mask" @click="closePlanShare">
       <view class="plan-share-sheet" @click.stop>
-        <text class="plan-share-title">分享产品方案</text>
+        <text class="plan-share-title">分享前期产品</text>
         <text class="plan-share-file">{{ shareablePlan && shareablePlan.fileName }}</text>
         <text class="plan-share-meta">{{ planShareMeta }}</text>
         <view class="plan-share-channels">
@@ -366,10 +373,6 @@
             <view class="plan-share-icon plan-share-icon--link">⧉</view>
             <text>复制链接</text>
           </button>
-        </view>
-        <view class="plan-share-extra" @click="copyPlanH5Demo">
-          <view class="plan-share-extra-icon">🔗</view>
-          <text>生成 H5 分享页（可演示）</text>
         </view>
         <button class="plan-share-cancel" @click="closePlanShare">取消</button>
       </view>
@@ -403,10 +406,8 @@ import {
   newsMediaThumbSrc
 } from '../../utils/admin-platform-news.mjs'
 import {
-  buildPlanH5DemoLink,
-  buildPlanShareLink,
+  buildPlanEncyclopediaSharePayload,
   filterPlans,
-  pickPrimaryPlan,
   planFileEntries,
   planFileDisplayName,
   planIsImage,
@@ -449,7 +450,16 @@ import {
   DOOR_MASK_CONFIG_PERMISSION
 } from '../../utils/platform-permissions.js'
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
-import { mpAdminPlatformApi, mpEstateBuildingApi, mpMeApi } from '../../apis/mp'
+import { mpAdminPlatformApi, mpEstateBuildingApi, mpEncyclopediaApi, mpMeApi } from '../../apis/mp'
+import {
+  buildEncyclopediaH5Link,
+  buildEncyclopediaMpSharePath,
+  extractShareId
+} from '../../utils/encyclopedia-share.mjs'
+import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
+import { publicMediaUrl } from '../../utils/request'
+import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
+import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
 import { fetchEstateBuildingById, findEstateBuilding, normalizeEstateBuildingRow } from '../../utils/estate-buildings.mjs'
 import { showEstateManagerPhone } from '../../utils/estate-manager-contact.mjs'
 import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
@@ -484,6 +494,7 @@ export default {
       albumSubTab: '',
       planShareOpen: false,
       earlyProductTypeFilter: '全部',
+      selectedPlanIds: [],
       _sharePlan: null,
       sweepList: [],
       sweepBlocks: [],
@@ -493,7 +504,9 @@ export default {
       sweepTableDecorColumns: SWEEP_TABLE_DECOR_COLUMNS,
       doorMaskEnabled: true,
       _buildingId: '',
-      unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS
+      unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS,
+      /** 递增以驱动 bundle 本地数据的 computed 刷新（前期产品/图库等） */
+      bundleViewTick: 0
     }
   },
   computed: {
@@ -523,6 +536,7 @@ export default {
       return cat && Array.isArray(cat.images) ? cat.images : []
     },
     buildingPlans() {
+      void this.bundleViewTick
       if (!this.building) return []
       return plansForBuilding(this.building)
     },
@@ -535,7 +549,10 @@ export default {
       })
     },
     shareablePlan() {
-      return pickPrimaryPlan(this.filteredEarlyPlans)
+      const selected = new Set(this.selectedPlanIds.map((id) => String(id)))
+      const picked = this.filteredEarlyPlans.filter((row) => selected.has(String(row.id)))
+      if (picked.length) return picked[0]
+      return null
     },
     planShareMeta() {
       return planShareMetaLine(this.shareablePlan || {})
@@ -588,6 +605,9 @@ export default {
     }
   },
   watch: {
+    earlyProductTypeFilter() {
+      this.prunePlanSelection()
+    },
     activeTab(tab) {
       this.syncNavTitle(tab)
     },
@@ -611,18 +631,8 @@ export default {
   },
   async onShow() {
     enableMpWechatShareAppMessageOnly()
-    if (this._buildingId) {
-      await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
-        (bundle) => mpAdminPlatformApi.putBundle(bundle)
-      )
-    }
-    if (this.building) {
-      this.units = unitsForBuilding(this.building)
-      this.refreshNews()
-      this.refreshSweeps()
-      this.loadDoorMaskSettings()
-    }
+    await this.refreshAfterSubpageReturn()
+    this.loadDoorMaskSettings()
     try {
       await mpMeApi.get({ silentAuth: true })
     } catch {
@@ -632,10 +642,40 @@ export default {
   onShareAppMessage() {
     const plan = this._sharePlan || this.shareablePlan
     const id = this.building && this.building.id
-    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && id != null) {
+    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && this._planShareId) {
+      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+      const imageUrl =
+        estateWechatShareImageUrl(
+          encyclopediaShareCoverUrl(payload.sheets, publicMediaUrl)
+        ) || DEFAULT_CASE_SHARE_COVER
       return {
-        title: plan.fileName || EARLY_STAGE_PRODUCT_TAB,
-        path: `/subpages/buildings/detail?id=${id}&tab=${encodeURIComponent(EARLY_STAGE_PRODUCT_TAB)}`
+        title: payload.title || planFileDisplayName(plan),
+        path: buildEncyclopediaMpSharePath(this._planShareId),
+        imageUrl
+      }
+    }
+    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && id != null) {
+      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+      const imageUrl =
+        estateWechatShareImageUrl(
+          encyclopediaShareCoverUrl(payload.sheets, publicMediaUrl)
+        ) || DEFAULT_CASE_SHARE_COVER
+      const pendingPath = buildEncyclopediaMpSharePath('')
+      return {
+        title: payload.title || planFileDisplayName(plan),
+        path: pendingPath,
+        imageUrl,
+        promise: this.ensurePlanShareCreated().then((ok) => {
+          if (ok && this._planShareId) {
+            return {
+              title: payload.title || planFileDisplayName(plan),
+              path: buildEncyclopediaMpSharePath(this._planShareId),
+              imageUrl
+            }
+          }
+          uni.showToast({ title: '分享准备失败，请重试', icon: 'none' })
+          return null
+        })
       }
     }
     return {
@@ -697,6 +737,40 @@ export default {
       else if (tab === EARLY_STAGE_PRODUCT_TAB) title = EARLY_STAGE_PRODUCT_TAB
       else if (tab === BUILDING_LISTING_DYNAMICS_TAB) title = BUILDING_LISTING_DYNAMICS_TAB
       uni.setNavigationBarTitle({ title })
+    },
+    async refreshAfterSubpageReturn() {
+      if (this._buildingId) {
+        await syncAdminPlatformBundle(
+          () => mpAdminPlatformApi.getBundle(),
+          (bundle) => mpAdminPlatformApi.putBundle(bundle)
+        )
+        try {
+          const fresh = await fetchEstateBuildingById(
+            (buildingId) => mpEstateBuildingApi.get(buildingId),
+            this._buildingId
+          )
+          if (fresh) {
+            this.building = fresh
+            this.profile = buildingProfile(fresh)
+            try {
+              uni.setStorageSync(BUILDING_ROW_CACHE_KEY, JSON.stringify(fresh))
+            } catch {
+              /* ignore */
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      this.refreshBundleTabData()
+    },
+    refreshBundleTabData() {
+      if (!this.building) return
+      this.bundleViewTick += 1
+      this.units = unitsForBuilding(this.building)
+      this.refreshNews()
+      this.refreshSweeps()
+      this.prunePlanSelection()
     },
     refreshSweeps() {
       if (!this.building) return
@@ -792,18 +866,71 @@ export default {
         url: `/subpages/buildings/plan-create?id=${encodeURIComponent(this.building.id)}`
       })
     },
+    isPlanSelected(id) {
+      return this.selectedPlanIds.some((row) => String(row) === String(id))
+    },
+    togglePlanSelect(id) {
+      const key = String(id)
+      if (this.isPlanSelected(key)) {
+        this.selectedPlanIds = this.selectedPlanIds.filter((row) => String(row) !== key)
+      } else {
+        this.selectedPlanIds = [...this.selectedPlanIds, key]
+      }
+      this.resetPlanShareCache()
+    },
+    prunePlanSelection() {
+      const visible = new Set(this.filteredEarlyPlans.map((row) => String(row.id)))
+      this.selectedPlanIds = this.selectedPlanIds.filter((id) => visible.has(String(id)))
+    },
     openPlanShare() {
       if (!this.shareablePlan) {
-        uni.showToast({ title: '暂无可分享的前期产品', icon: 'none' })
+        uni.showToast({ title: '请先勾选要分享的前期产品', icon: 'none' })
         return
       }
       this.planShareOpen = true
+      this.ensurePlanShareCreated()
     },
     closePlanShare() {
       this.planShareOpen = false
     },
     preparePlanShare() {
       this._sharePlan = this.shareablePlan
+      this.ensurePlanShareCreated()
+    },
+    resetPlanShareCache() {
+      this._planShareId = ''
+      this._planShareLink = ''
+      this._planSharePayloadKey = ''
+    },
+    planSharePayloadKey(plan) {
+      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+      return JSON.stringify(payload)
+    },
+    async ensurePlanShareCreated() {
+      const plan = this.shareablePlan
+      if (!plan || !this.building) return false
+      const payloadKey = this.planSharePayloadKey(plan)
+      if (this._planShareId && this._planShareLink && this._planSharePayloadKey === payloadKey) {
+        return true
+      }
+      const payload = buildPlanEncyclopediaSharePayload(plan, this.building)
+      if (!payload.parts.length && !payload.sheets.length) {
+        uni.showToast({ title: '当前产品无法分享，请重新上传', icon: 'none' })
+        return false
+      }
+      try {
+        const saved = await mpEncyclopediaApi.createShare(payload)
+        const shareId = extractShareId(saved)
+        const link = buildEncyclopediaH5Link(BASE_URL, shareId)
+        if (!shareId || !link) throw new Error('分享创建失败')
+        this._planShareId = shareId
+        this._planShareLink = link
+        this._planSharePayloadKey = payloadKey
+        return true
+      } catch (err) {
+        uni.showToast({ title: (err && err.message) || '生成分享失败', icon: 'none' })
+        return false
+      }
     },
     sharePlanMoments() {
       uni.showToast({
@@ -812,26 +939,13 @@ export default {
         duration: 2500
       })
     },
-    copyPlanLink() {
-      const plan = this.shareablePlan
-      if (!plan || !this.building) return
-      const link = buildPlanShareLink(plan, this.building.id, BASE_URL)
+    async copyPlanLink() {
+      const ok = await this.ensurePlanShareCreated()
+      if (!ok || !this._planShareLink) return
       uni.setClipboardData({
-        data: link,
+        data: this._planShareLink,
         success: () => {
-          uni.showToast({ title: '链接已复制', icon: 'success' })
-          this.closePlanShare()
-        }
-      })
-    },
-    copyPlanH5Demo() {
-      const plan = this.shareablePlan
-      if (!plan || !this.building) return
-      const link = buildPlanH5DemoLink(plan, this.building, BASE_URL)
-      uni.setClipboardData({
-        data: link,
-        success: () => {
-          uni.showToast({ title: 'H5 演示链接已复制', icon: 'success' })
+          uni.showToast({ title: 'H5 分享链接已复制', icon: 'success' })
           this.closePlanShare()
         }
       })
@@ -885,6 +999,7 @@ export default {
     unitCardTitle,
     unitBedroomLabel,
     unitMaterialHasContent(unit, materialType) {
+      void this.bundleViewTick
       if (!this.building || !unit) return false
       const unitId = unit.id != null ? String(unit.id) : ''
       if (!unitId) return false
@@ -1655,6 +1770,29 @@ export default {
 .plan-doc-kind {
   font-size: 12px;
   color: #666;
+}
+.plan-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.plan-check.on {
+  background: #e83b35;
+  border-color: #e83b35;
+}
+.plan-check-mark {
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
 }
 .plan-photo-name {
   display: block;

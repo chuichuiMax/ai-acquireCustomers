@@ -234,6 +234,13 @@
                 <image class="plan-doc-icon" :src="planDocIconSrc(plan)" mode="aspectFit" />
                 <text class="plan-doc-kind">{{ planDocKindLabel(plan) }}</text>
               </view>
+              <view
+                class="plan-check"
+                :class="{ on: isPlanSelected(plan.id) }"
+                @click.stop="togglePlanSelect(plan.id)"
+              >
+                <text v-if="isPlanSelected(plan.id)" class="plan-check-mark">✓</text>
+              </view>
             </view>
             <text class="plan-photo-name">{{ planFileDisplayName(plan) }}</text>
             <text class="plan-photo-meta">上传时间：{{ planUploadDateDisplay(plan) }}</text>
@@ -341,7 +348,6 @@ import {
   buildPlanH5DemoLink,
   buildPlanShareLink,
   filterPlans,
-  pickPrimaryPlan,
   planFileEntries,
   planFileDisplayName,
   planIsImage,
@@ -403,12 +409,14 @@ export default {
       albumSubTab: '',
       planShareOpen: false,
       earlyProductTypeFilter: '全部',
+      selectedPlanIds: [],
       _sharePlan: null,
       sweepList: [],
       sweepKeyword: '',
       sweepCardFields: SWEEP_CARD_FIELDS,
       _buildingId: '',
-      unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS
+      unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS,
+      bundleViewTick: 0
     }
   },
   computed: {
@@ -435,6 +443,7 @@ export default {
       return cat && Array.isArray(cat.images) ? cat.images : []
     },
     buildingPlans() {
+      void this.bundleViewTick
       if (!this.building) return []
       return plansForBuilding(this.building)
     },
@@ -447,7 +456,10 @@ export default {
       })
     },
     shareablePlan() {
-      return pickPrimaryPlan(this.filteredEarlyPlans)
+      const selected = new Set(this.selectedPlanIds.map((id) => String(id)))
+      const picked = this.filteredEarlyPlans.filter((row) => selected.has(String(row.id)))
+      if (picked.length) return picked[0]
+      return null
     },
     planShareMeta() {
       return planShareMetaLine(this.shareablePlan || {})
@@ -500,6 +512,9 @@ export default {
     }
   },
   watch: {
+    earlyProductTypeFilter() {
+      this.prunePlanSelection()
+    },
     activeTab(tab) {
       this.syncNavTitle(tab)
     },
@@ -522,17 +537,7 @@ export default {
     if (!tab || !BUILDING_DETAIL_TABS.includes(tab)) this.syncNavTitle(this.activeTab)
   },
   async onShow() {
-    if (this._buildingId) {
-      await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
-        (bundle) => mpAdminPlatformApi.putBundle(bundle)
-      )
-    }
-    if (this.building) {
-      this.units = unitsForBuilding(this.building)
-      this.refreshNews()
-      this.refreshSweeps()
-    }
+    await this.refreshAfterSubpageReturn()
   },
   onShareAppMessage() {
     const plan = this._sharePlan || this.shareablePlan
@@ -604,6 +609,40 @@ export default {
       else if (tab === BUILDING_LISTING_DYNAMICS_TAB) title = BUILDING_LISTING_DYNAMICS_TAB
       uni.setNavigationBarTitle({ title })
     },
+    async refreshAfterSubpageReturn() {
+      if (this._buildingId) {
+        await syncAdminPlatformBundle(
+          () => mpAdminPlatformApi.getBundle(),
+          (bundle) => mpAdminPlatformApi.putBundle(bundle)
+        )
+        try {
+          const fresh = await fetchEstateBuildingById(
+            (buildingId) => mpEstateBuildingApi.get(buildingId),
+            this._buildingId
+          )
+          if (fresh) {
+            this.building = fresh
+            this.profile = buildingProfile(fresh)
+            try {
+              uni.setStorageSync(BUILDING_ROW_CACHE_KEY, JSON.stringify(fresh))
+            } catch {
+              /* ignore */
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+      }
+      this.refreshBundleTabData()
+    },
+    refreshBundleTabData() {
+      if (!this.building) return
+      this.bundleViewTick += 1
+      this.units = unitsForBuilding(this.building)
+      this.refreshNews()
+      this.refreshSweeps()
+      this.prunePlanSelection()
+    },
     refreshSweeps() {
       if (!this.building) return
       this.sweepList = sweepsForBuilding(this.building)
@@ -664,9 +703,24 @@ export default {
         url: `/subpages/buildings/plan-create?id=${encodeURIComponent(this.building.id)}`
       })
     },
+    isPlanSelected(id) {
+      return this.selectedPlanIds.some((row) => String(row) === String(id))
+    },
+    togglePlanSelect(id) {
+      const key = String(id)
+      if (this.isPlanSelected(key)) {
+        this.selectedPlanIds = this.selectedPlanIds.filter((row) => String(row) !== key)
+      } else {
+        this.selectedPlanIds = [...this.selectedPlanIds, key]
+      }
+    },
+    prunePlanSelection() {
+      const visible = new Set(this.filteredEarlyPlans.map((row) => String(row.id)))
+      this.selectedPlanIds = this.selectedPlanIds.filter((id) => visible.has(String(id)))
+    },
     openPlanShare() {
       if (!this.shareablePlan) {
-        uni.showToast({ title: '暂无可分享的前期产品', icon: 'none' })
+        uni.showToast({ title: '请先勾选要分享的前期产品', icon: 'none' })
         return
       }
       this.planShareOpen = true
@@ -765,6 +819,7 @@ export default {
     unitCardTitle,
     unitBedroomLabel,
     unitMaterialHasContent(unit, materialType) {
+      void this.bundleViewTick
       if (!this.building || !unit) return false
       const unitId = unit.id != null ? String(unit.id) : ''
       if (!unitId) return false
@@ -1508,6 +1563,29 @@ export default {
 .plan-doc-kind {
   font-size: 12px;
   color: #666;
+}
+.plan-check {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  background: rgba(0, 0, 0, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+.plan-check.on {
+  background: #e83b35;
+  border-color: #e83b35;
+}
+.plan-check-mark {
+  color: #fff;
+  font-size: 12px;
+  line-height: 1;
 }
 .plan-photo-name {
   display: block;

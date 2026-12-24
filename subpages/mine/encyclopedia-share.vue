@@ -13,9 +13,52 @@
           <text>暂无分享内容</text>
           <text class="empty-hint">请分享人重新勾选百科图片或章节后再分享</text>
         </view>
-        <view v-else-if="sheets.length && !showImageContent" class="state empty-body">
+        <view v-else-if="sheets.length && !showShareMedia" class="state empty-body">
           <text>图片无法展示</text>
           <text class="empty-hint">链接可能已失效，请让分享人重新生成分享</text>
+        </view>
+        <view v-else-if="sheetOnlyLayout" class="sheet-share">
+          <view class="sheet-head">
+            <text v-if="textBlocks.length" class="sheet-brand">鸿扬百科</text>
+            <text v-else-if="sheetProductTypeLabel" class="sheet-type-pill">{{ sheetProductTypeLabel }}</text>
+            <text class="sheet-title">{{ sheetHeadTitle }}</text>
+            <text v-if="sheetHeadMeta" class="sheet-head-meta">{{ sheetHeadMeta }}</text>
+          </view>
+          <view
+            v-for="(row, index) in shareSheetRows"
+            :key="row.id"
+            class="sheet-block"
+          >
+            <image
+              v-if="row.kind === 'image' && row.displayUrl"
+              class="sheet-image"
+              :src="row.displayUrl"
+              mode="widthFix"
+              show-menu-by-longpress
+              @click="previewSheetImages(index)"
+            />
+            <video
+              v-else-if="row.kind === 'video' && row.displayUrl"
+              class="sheet-video"
+              :src="row.displayUrl"
+              controls
+              object-fit="contain"
+              show-center-play-btn
+            />
+            <view
+              v-else-if="isDocumentSheet(row)"
+              class="sheet-doc"
+              @click="openSheetDocument(row)"
+            >
+              <image class="sheet-doc-icon" :src="documentIcon(row.kind)" mode="aspectFit" />
+              <text class="sheet-doc-name">{{ row.title || '文档' }}</text>
+              <text class="sheet-doc-action">点击查看</text>
+            </view>
+            <view v-else-if="row.kind === 'link' && row.rawUrl" class="sheet-link" @click="openExternalLink(row.rawUrl)">
+              <text>{{ row.title || row.rawUrl }}</text>
+            </view>
+            <text v-if="row.title" class="sheet-caption">{{ row.title }}</text>
+          </view>
         </view>
         <case-share-content
           v-else-if="showImageContent"
@@ -51,9 +94,15 @@ import {
 import {
   encyclopediaShareCoverUrl,
   encyclopediaShareGalleryImages,
+  encyclopediaShareSheetRows,
   encyclopediaSharerToAdvisor,
   normalizeEncyclopediaSharePayload
 } from '../../utils/encyclopedia-share-view.mjs'
+import {
+  encyclopediaDocumentIconSrc,
+  isEncyclopediaDocumentKind
+} from '../../utils/encyclopedia-files.mjs'
+import { unitGalleryOpenDocumentFileType } from '../../utils/admin-platform-unit-galleries.mjs'
 import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
 import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
 import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
@@ -112,6 +161,24 @@ export default {
     galleryImages() {
       return encyclopediaShareGalleryImages(this.sheets, publicMediaUrl)
     },
+    shareSheetRows() {
+      return encyclopediaShareSheetRows(this.sheets, publicMediaUrl)
+    },
+    sheetOnlyLayout() {
+      return !this.textBlocks.length && this.sheets.length > 0
+    },
+    showShareMedia() {
+      if (this.sheetOnlyLayout) {
+        return this.shareSheetRows.some(
+          (row) =>
+            row.kind === 'image' ||
+            row.kind === 'video' ||
+            row.kind === 'link' ||
+            (this.isDocumentSheet(row) && row.displayUrl)
+        )
+      }
+      return this.showImageContent
+    },
     galleryTailImages() {
       return this.galleryImages.slice(1)
     },
@@ -129,6 +196,30 @@ export default {
     },
     galleryImageSectionTitle() {
       if (this.textBlocks.length) return '鸿扬百科'
+      return ''
+    },
+    sheetHeadTitle() {
+      const raw = String(this.title || '').trim()
+      if (!this.sheetOnlyLayout || !raw) return raw
+      const sep = raw.includes('·') ? '·' : raw.includes(' • ') ? ' • ' : ''
+      if (!sep) return raw
+      const idx = raw.indexOf(sep)
+      return idx >= 0 ? raw.slice(0, idx).trim() : raw
+    },
+    sheetProductTypeLabel() {
+      if (!this.sheetOnlyLayout || this.textBlocks.length) return ''
+      const raw = String(this.title || '').trim()
+      const sep = raw.includes('·') ? '·' : raw.includes(' • ') ? ' • ' : ''
+      if (!sep) return ''
+      const idx = raw.indexOf(sep)
+      return idx >= 0 ? raw.slice(idx + sep.length).trim() : ''
+    },
+    sheetHeadMeta() {
+      if (!this.sheetOnlyLayout) return ''
+      const who = String(this.advisor.name || '').trim()
+      const branch = String(this.advisor.branch || '').trim()
+      if (who && branch) return `分享人：${who} · ${branch}`
+      if (who) return `分享人：${who}`
       return ''
     }
   },
@@ -224,6 +315,57 @@ export default {
       }
       openCaseSystemPage('previewImage', { current, urls }, this)
     },
+    isDocumentSheet(row) {
+      return isEncyclopediaDocumentKind(row && row.kind)
+    },
+    documentIcon(kind) {
+      return encyclopediaDocumentIconSrc(kind)
+    },
+    sheetImageUrls() {
+      return this.shareSheetRows.filter((row) => row.kind === 'image' && row.displayUrl).map((row) => row.displayUrl)
+    },
+    previewSheetImages(sheetIndex) {
+      const urls = this.sheetImageUrls()
+      if (!urls.length) return
+      const row = this.shareSheetRows[sheetIndex]
+      const current = (row && row.displayUrl) || urls[0]
+      openCaseSystemPage('previewImage', { current, urls }, this)
+    },
+    openSheetDocument(row) {
+      const url = row && row.displayUrl
+      if (!url) {
+        uni.showToast({ title: '无法打开文档', icon: 'none' })
+        return
+      }
+      uni.showLoading({ title: '正在打开…', mask: true })
+      uni.downloadFile({
+        url,
+        success: (res) => {
+          uni.hideLoading()
+          if (res.statusCode !== 200 || !res.tempFilePath) {
+            uni.showToast({ title: '文档打开失败', icon: 'none' })
+            return
+          }
+          uni.openDocument({
+            filePath: res.tempFilePath,
+            fileType: unitGalleryOpenDocumentFileType({ url: row.rawUrl, mediaType: row.kind }),
+            showMenu: true
+          })
+        },
+        fail: () => {
+          uni.hideLoading()
+          uni.showToast({ title: '文档打开失败', icon: 'none' })
+        }
+      })
+    },
+    openExternalLink(url) {
+      const link = String(url || '').trim()
+      if (!link) return
+      uni.setClipboardData({
+        data: link,
+        success: () => uni.showToast({ title: '链接已复制，请在浏览器打开', icon: 'none' })
+      })
+    },
     goBack() {
       uni.navigateBack({ fail: () => uni.redirectTo({ url: '/subpages/mine/encyclopedia' }) })
     }
@@ -312,5 +454,91 @@ export default {
 }
 .foot-btn::after {
   border: none;
+}
+.sheet-share {
+  background: #fff;
+}
+.sheet-head {
+  padding: 16px 16px 8px;
+}
+.sheet-brand {
+  display: block;
+  font-size: 12px;
+  color: #999;
+  margin-bottom: 6px;
+}
+.sheet-type-pill {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 2px 10px;
+  font-size: 12px;
+  color: #2a5ea8;
+  background: #eef3fb;
+  border-radius: 4px;
+}
+.sheet-head-meta {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #999;
+  line-height: 1.5;
+}
+.sheet-title {
+  display: block;
+  font-size: 18px;
+  font-weight: 600;
+  color: #222;
+  line-height: 1.4;
+}
+.sheet-block {
+  padding: 0 0 12px;
+}
+.sheet-image {
+  width: 100%;
+  display: block;
+  background: #f0f0f0;
+}
+.sheet-video {
+  width: 100%;
+  min-height: 220px;
+  background: #111;
+}
+.sheet-doc {
+  margin: 12px 16px 0;
+  padding: 20px 16px;
+  background: #f7f5f3;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-doc-icon {
+  width: 48px;
+  height: 48px;
+}
+.sheet-doc-name {
+  font-size: 15px;
+  font-weight: 600;
+  color: #333;
+}
+.sheet-doc-action {
+  font-size: 12px;
+  color: #b33a2e;
+}
+.sheet-link {
+  margin: 12px 16px 0;
+  padding: 14px;
+  background: #faf8f6;
+  border-radius: 10px;
+  font-size: 14px;
+  color: #2a5ea8;
+}
+.sheet-caption {
+  display: block;
+  padding: 8px 16px 0;
+  font-size: 12px;
+  color: #999;
+  text-align: center;
 }
 </style>

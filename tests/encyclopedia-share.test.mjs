@@ -17,6 +17,7 @@ import {
 } from '../utils/encyclopedia-share.mjs'
 import {
   encyclopediaShareCoverUrl,
+  encyclopediaShareGalleryImages,
   encyclopediaSharerToAdvisor,
   normalizeEncyclopediaSharePayload
 } from '../utils/encyclopedia-share-view.mjs'
@@ -97,6 +98,15 @@ test('encyclopedia share gallery uses public image urls', () => {
     (path) => `https://ai.hi-run.net${path}`
   )
   assert.match(cover, '/public/encyclopedia/a.png')
+  const mixed = encyclopediaShareGalleryImages(
+    [
+      { title: '视频', url: '/public/videos/estate-unit-gallery/a.mp4', kind: 'video' },
+      { title: '客厅', url: '/public/images/estate-unit-gallery/a/客厅1.webp', kind: 'image' }
+    ],
+    (path) => `https://ai.hi-run.net${path}`
+  )
+  assert.equal(mixed.length, 1)
+  assert.match(mixed[0].displayUrl, '客厅1')
   const advisor = encyclopediaSharerToAdvisor({
     name: '张三',
     role: '家装顾问',

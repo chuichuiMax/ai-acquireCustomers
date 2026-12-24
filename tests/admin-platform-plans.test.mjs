@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { filterPlans, planFileEntries } from '../utils/admin-platform-plans.mjs'
+import { buildPlanEncyclopediaSharePayload, filterPlans, planFileEntries } from '../utils/admin-platform-plans.mjs'
+import { buildEncyclopediaMpSharePath } from '../utils/encyclopedia-share.mjs'
+import { planSharePublicPath } from '../utils/plan-files.mjs'
 import { EARLY_STAGE_PRODUCT_TYPES } from '../utils/early-stage-product.mjs'
 
 test('planFileEntries returns files array and falls back to fileUrl', () => {
@@ -34,4 +36,26 @@ test('filterPlans respects product type capsule', () => {
     filterPlans(rows, { productTypeFilter: EARLY_STAGE_PRODUCT_TYPES[1] }).map((r) => r.id),
     [2]
   )
+})
+
+test('plan share public path and encyclopedia payload', () => {
+  assert.equal(
+    planSharePublicPath('https://x/oss/estate-plans/abc.jpg'),
+    '/public/estate-plans/abc.jpg'
+  )
+  const payload = buildPlanEncyclopediaSharePayload(
+    {
+      id: 'p1',
+      fileName: '方案.jpg',
+      files: [{ name: '方案.jpg', url: '/public/estate-plans/方案.jpg', kind: 'image' }],
+      productType: EARLY_STAGE_PRODUCT_TYPES[0],
+      uploader: '张三'
+    },
+    { id: 'b1', name: '保利天瑞' }
+  )
+  assert.equal(payload.title, `保利天瑞 · ${EARLY_STAGE_PRODUCT_TYPES[0]}`)
+  assert.equal(payload.parts.length, 0)
+  assert.equal(payload.sheets.length, 1)
+  assert.equal(payload.sheets[0].kind, 'image')
+  assert.match(buildEncyclopediaMpSharePath('share-1'), /encyclopedia-share/)
 })

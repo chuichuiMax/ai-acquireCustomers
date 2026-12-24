@@ -3,6 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 
 import {
+  estateHouseholdLegendDisplay,
   estatePhaseCounts,
   formatEstateStaffSubtitle,
   maskEstatePhaseUnitCount,
@@ -26,6 +27,11 @@ test('formatEstateStaffSubtitle joins name and store', () => {
     formatEstateStaffSubtitle({ name: '张三', store: '长沙芙蓉店' }),
     '张三·长沙芙蓉店'
   )
+})
+
+test('estateHouseholdLegendDisplay shows estate total in plain text', () => {
+  assert.equal(estateHouseholdLegendDisplay({ estateHouseholdsDisplay: '350户' }), '350户')
+  assert.equal(estateHouseholdLegendDisplay({ estateHouseholdsDisplay: '暂无资料' }), '暂无资料')
 })
 
 test('estatePhaseCounts reads building unit fields', () => {

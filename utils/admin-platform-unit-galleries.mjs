@@ -590,10 +590,16 @@ export function buildUnitGallerySharePayload(building = {}, folder = {}, picked 
   void unitLabel
   const images = Array.isArray(picked) ? picked : []
   const sheets = images
-    .map((item) => ({
-      title: String(item.name || unitImageFileLabel(item) || '图片').trim() || '图片',
-      url: unitGalleryShareImagePath(item.url)
-    }))
+    .map((item) => {
+      const media = normalizeUnitGalleryMediaType(item)
+      const kind =
+        media === 'video' ? 'video' : media === 'pdf' || media === 'cad' ? 'pdf' : 'image'
+      return {
+        title: String(item.name || unitImageFileLabel(item) || '图片').trim() || '图片',
+        url: unitGalleryShareImagePath(item.url),
+        kind
+      }
+    })
     .filter((sheet) => sheet.url && sheet.url.startsWith('/public/'))
   return {
     title: buildUnitGalleryShareTitle(building, folder, images),

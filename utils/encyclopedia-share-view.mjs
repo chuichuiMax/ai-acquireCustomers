@@ -1,20 +1,40 @@
-import { encyclopediaImageDisplayUrl } from './encyclopedia-files.mjs'
+import {
+  encyclopediaImageDisplayUrl,
+  encyclopediaSheetKind,
+  isEncyclopediaDocumentKind
+} from './encyclopedia-files.mjs'
 import { publicMediaUrl as defaultPublicMediaUrl } from './request.js'
 
+export function encyclopediaSheetDisplayUrl(sheet = {}, publicMediaUrl = defaultPublicMediaUrl) {
+  const previewPath = String(sheet?.url || '').trim()
+  if (!previewPath) return ''
+  return encyclopediaImageDisplayUrl(previewPath, publicMediaUrl, () => '')
+}
+
+export function encyclopediaShareSheetRows(sheets = [], publicMediaUrl = defaultPublicMediaUrl) {
+  return (Array.isArray(sheets) ? sheets : []).map((sheet, index) => {
+    const kind = encyclopediaSheetKind(sheet)
+    const title = String(sheet?.title || '').trim()
+    const displayUrl = encyclopediaSheetDisplayUrl(sheet, publicMediaUrl)
+    return {
+      id: `share-sheet-${index}`,
+      title,
+      kind,
+      displayUrl,
+      rawUrl: String(sheet?.url || '').trim()
+    }
+  })
+}
+
 export function encyclopediaShareGalleryImages(sheets = [], publicMediaUrl = defaultPublicMediaUrl) {
-  return (Array.isArray(sheets) ? sheets : [])
-    .map((sheet, index) => {
-      const previewPath = String(sheet?.url || '').trim()
-      const displayUrl = encyclopediaImageDisplayUrl(previewPath, publicMediaUrl, () => '')
-      if (!displayUrl) return null
-      return {
-        id: `encyclopedia-${index}`,
-        name: String(sheet?.title || '').trim(),
-        displayUrl,
-        previewUrl: displayUrl
-      }
-    })
-    .filter(Boolean)
+  return encyclopediaShareSheetRows(sheets, publicMediaUrl)
+    .filter((row) => row.kind === 'image' && row.displayUrl)
+    .map((row, index) => ({
+      id: `encyclopedia-${index}`,
+      name: row.title,
+      displayUrl: row.displayUrl,
+      previewUrl: row.displayUrl
+    }))
 }
 
 export function encyclopediaShareCoverUrl(sheets = [], publicMediaUrl = defaultPublicMediaUrl) {

@@ -95,6 +95,7 @@
           </view>
           <view class="phase-foot">
             <view class="legend-group">
+              <text class="legend legend-total">总户数 {{ estateHouseholdLegend(item) }}</text>
               <text class="legend"><text class="dot design" />设计 {{ phaseUnitDisplay(item.designUnits) }}</text>
               <text class="legend"><text class="dot building" />在建 {{ phaseUnitDisplay(item.buildingUnits) }}</text>
               <text class="legend"><text class="dot done" />竣工 {{ phaseUnitDisplay(item.completedUnits) }}</text>
@@ -183,7 +184,10 @@ import {
   mergeEstateBuildings
 } from '../../utils/estate-buildings.mjs'
 import { showEstateManagerPhone } from '../../utils/estate-manager-contact.mjs'
-import { maskEstatePhaseUnitCount } from '../../utils/estate-construction.mjs'
+import {
+  estateHouseholdLegendDisplay,
+  maskEstatePhaseUnitCount
+} from '../../utils/estate-construction.mjs'
 import { BASE_URL } from '../../config'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
@@ -349,6 +353,9 @@ export default {
     },
     phaseUnitDisplay(value) {
       return maskEstatePhaseUnitCount(value)
+    },
+    estateHouseholdLegend(row) {
+      return estateHouseholdLegendDisplay(row)
     },
     openRegionSheet() {
       this.regionOpen = true

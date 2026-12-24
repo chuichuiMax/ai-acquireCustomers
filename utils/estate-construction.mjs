@@ -29,6 +29,12 @@ export function maskEstatePhaseUnitCount(value) {
   return '**'
 }
 
+/** 楼盘列表「总户数」图例：明文展示（与施工信息副标题同源，不做 ** 掩码） */
+export function estateHouseholdLegendDisplay(building = {}) {
+  const text = estateHouseholdDisplayPart(building)
+  return text || '—'
+}
+
 /** 施工信息页副标题，如 (楼盘总户数350/业务总户数16) */
 export function estateHouseholdSummaryText(building = {}) {
   const estate = estateHouseholdDisplayPart(building)
