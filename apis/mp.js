@@ -345,10 +345,11 @@ export const mpContentApi = {
       }`
     }),
   hycanvasTemplates: () => request({ url: '/api/mp/content/hycanvas-templates' }),
-  listAiCoverPrompts: ({ content_type_code = '', content_type_name = '' } = {}) => {
+  listAiCoverPrompts: ({ content_type_code = '', content_type_name = '', cover_mode = '' } = {}) => {
     const query = []
     if (content_type_code) query.push(`content_type_code=${encodeURIComponent(content_type_code)}`)
     if (content_type_name) query.push(`content_type_name=${encodeURIComponent(content_type_name)}`)
+    if (cover_mode) query.push(`cover_mode=${encodeURIComponent(cover_mode)}`)
     return request({
       url: `/api/mp/content/ai-cover-prompts${query.length ? `?${query.join('&')}` : ''}`
     })

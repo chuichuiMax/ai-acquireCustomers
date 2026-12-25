@@ -4,8 +4,6 @@
     class="page"
     :class="{ 'page-type-selection': !typeStepDone && isDecorTab }"
   >
-    <canvas type="2d" id="templateThumbCanvas" class="template-thumb-canvas"></canvas>
-    <canvas type="2d" id="xhsCompositeCanvas" class="xhs-composite-canvas"></canvas>
     <view class="entries">
       <view
         v-for="item in entries"
@@ -182,41 +180,7 @@
             >AI 封面</text>
           </view>
         </view>
-        <view v-if="coverMode === 'builtin'" class="cover-template-block">
-          <text class="block-title cover-template-title">小红书封面模板 *</text>
-          <scroll-view
-            class="templates"
-            scroll-x
-            enable-flex
-            lower-threshold="120"
-            @scrolltolower="loadMoreBuiltinCoverImages"
-          >
-            <view
-              v-for="item in visibleBuiltinCoverTemplates"
-              :key="item.id"
-              class="tpl"
-              :class="{ active: coverTemplateId === item.id }"
-              @click="selectCoverTemplate(item.id)"
-            >
-              <view class="tpl-preview">
-                <image
-                  v-if="templateCardSrc(item)"
-                  class="tpl-image"
-                  :src="templateCardSrc(item)"
-                  mode="aspectFit"
-                  lazy-load
-                />
-              </view>
-              <text class="tpl-title">{{ item.title || '封面模板' }}</text>
-              <text v-if="item.format && item.format.width" class="tpl-meta">
-                {{ item.format.width }} × {{ item.format.height }}
-              </text>
-            </view>
-          </scroll-view>
-          <text v-if="!builtinCoverTemplates.length" class="tpl-empty">{{ builtinCoverEmptyHint }}</text>
-          <text v-else-if="builtinCoverUncategorizedTip" class="tpl-empty">{{ builtinCoverUncategorizedTip }}</text>
-        </view>
-        <view v-else class="cover-template-block">
+        <view class="cover-template-block">
           <text class="block-title cover-template-title">选择封面模板 *</text>
           <text v-if="aiCoverPromptCatalogLoading" class="tpl-empty">模板加载中…</text>
           <scroll-view v-else class="templates" scroll-x enable-flex>
@@ -225,7 +189,7 @@
               :key="item.variant"
               class="tpl"
               :class="{
-                active: aiCoverPromptVariant === item.variant,
+                active: selectedCoverPromptVariant === item.variant,
                 disabled: item.selectable === false
               }"
               @click="selectAiCoverPrompt(item)"
@@ -244,12 +208,12 @@
             </view>
           </scroll-view>
           <text v-if="!aiCoverPromptCatalogLoading && !aiCoverPromptCatalog.length" class="tpl-empty">
-            暂无 AI 封面模板，请稍后再试
+            {{ coverMode === 'builtin' ? '当前内容类型暂无可用内置封面' : '暂无 AI 封面模板，请稍后再试' }}
           </text>
         </view>
         <view v-if="coverPhotoSrc" class="xhs-preview">
           <text class="block-title">小红书封面预览</text>
-          <view class="xhs-pair" :class="{ 'xhs-pair-single': coverMode === 'ai' }">
+          <view class="xhs-pair xhs-pair-single">
             <view class="xhs-card">
               <view class="xhs-preview-frame">
                 <image
@@ -260,17 +224,6 @@
                 />
               </view>
               <text class="xhs-card-label">封面原图</text>
-            </view>
-            <view v-if="coverMode === 'builtin'" class="xhs-card">
-              <view class="xhs-preview-frame">
-                <image
-                  class="xhs-preview-image"
-                  :src="compositePreviewSrc || previewPhotoSrc"
-                  mode="aspectFill"
-                />
-              </view>
-              <text class="xhs-card-label">模板叠加效果</text>
-              <text v-if="selectedTemplateTitle" class="xhs-card-sub">{{ selectedTemplateTitle }}</text>
             </view>
           </view>
           <text v-if="previewError" class="xhs-preview-error">{{ previewError }}</text>
@@ -394,37 +347,13 @@ import { downloadMediaToTempFile, errorMessage, galleryThumbUrl, mediaUrl, thumb
 import { internalPageMixin } from '../../utils/internal-access'
 import { consumeVideoReuseDraft } from '../../utils/mp-video-form.mjs'
 import { contentTypeIcon } from '../../utils/generate-content-type-icons'
-import {
-  extraTemplateList,
-  mergeCoverTemplates,
-  preserveOverlayAlpha,
-  resolveTemplateOverlay,
-  templateOverlayPreviewFallbackPath,
-  templatePreviewCardPath,
-  aspectFillSourceRect,
-  clearEdgeConnectedWhiteBackground,
-  knockoutWhiteBackground,
-  overlayLooksOpaqueWhite,
-  padWhiteTypeWithBlack,
-  sampleOverlayCorners,
-  shouldPadWhiteType,
-  sourceOver
-} from '../../utils/cover-overlay.mjs'
 import { isGalleryItemUsed, loadAllGalleryItems } from '../../utils/gallery-items.mjs'
 import { saveActiveGeneration } from '../../utils/active-generation.mjs'
 import { formatContentRequestJson } from '../../utils/content-request-payload.mjs'
 import { buildDirectProductionSelection, mapNrlxToCtCode } from '../../utils/mp-direct-production.mjs'
 import {
-  BUILTIN_COVER_PRELOAD_COUNT,
-  builtinCoverEmptyText,
-  builtinCoverUncategorizedHint,
-  filterBuiltinCoverTemplates,
-  nextTemplateBatchCount,
-  sliceTemplateBatch,
-  syncBuiltinCoverSelection
-} from '../../utils/builtin-cover-templates.mjs'
-import {
   AI_COVER_SMART_RANDOM_VARIANT,
+  filterCoverPromptsForMode,
   findAiCoverPromptOption,
   isAiCoverSmartRandomVariant
 } from '../../utils/ai-cover-prompt-catalog.mjs'
@@ -525,7 +454,8 @@ function createInitialSchema() {
     region_tree: [],
     cover_templates: [],
     hycanvas_templates: [],
-    ai_cover_prompts_by_type_code: {}
+    ai_cover_prompts_by_type_code: {},
+    builtin_cover_prompts_by_type_code: {}
   }
 }
 
@@ -585,19 +515,10 @@ export default {
       submitting: false,
       schemaLoaded: false,
       schemaLoading: false,
-      hycanvasTemplateExtras: [],
       resumeAfterPicker: false,
-      compositeFallback: false,
-      compositeToken: 0,
-      compositePreviewSrc: '',
       previewPhotoLocal: '',
       previewError: '',
       homeTypeCardSize: null,
-      templateThumbnailSources: {},
-      templateThumbnailPending: {},
-      builtinCoverVisibleCount: BUILTIN_COVER_PRELOAD_COUNT,
-      _builtinCoverBatchToken: 0,
-      _builtinCoverBatchLoading: false,
       directProduction: null,
       directProductionLoading: false,
       pendingDraftReset: false,
@@ -739,80 +660,29 @@ export default {
       if (!selected) return ''
       return selected.description ? `${selected.name} — ${selected.description}` : selected.name
     },
-    selectedTemplate() {
-      return (this.schema.hycanvas_templates || []).find((item) => item.id === this.coverTemplateId) || null
-    },
     selectedContentTypeName() {
       const selected = this.contentTypes.find((item) => item.type_code === this.contentTypeCode)
       return (selected && selected.name) || (this.contentTypeCode ? '' : '未选择')
     },
-    builtinCoverTemplates() {
-      // 与 PC ContentStudio 一致：排除 featured；按内容类型分类过滤（含「通用」与同 CT 别名）。
-      return filterBuiltinCoverTemplates(
-        this.schema.hycanvas_templates || [],
-        this.selectedContentTypeName === '未选择' ? '' : this.selectedContentTypeName
-      )
-    },
-    builtinCoverEmptyHint() {
-      const typeName = this.selectedContentTypeName === '未选择' ? '' : this.selectedContentTypeName
-      return builtinCoverEmptyText(this.schema.hycanvas_templates || [], typeName)
-    },
-    builtinCoverUncategorizedTip() {
-      const typeName = this.selectedContentTypeName === '未选择' ? '' : this.selectedContentTypeName
-      return builtinCoverUncategorizedHint(this.schema.hycanvas_templates || [], typeName)
-    },
-    visibleBuiltinCoverTemplates() {
-      return sliceTemplateBatch(this.builtinCoverTemplates, 0, this.builtinCoverVisibleCount)
+    selectedCoverPromptVariant() {
+      return this.coverMode === 'builtin' ? this.coverTemplateId : this.aiCoverPromptVariant
     },
     aiCoverPromptCatalogQuery() {
       const selected = this.contentTypes.find((item) => item.type_code === this.contentTypeCode)
       return {
         content_type_code: mapNrlxToCtCode(this.contentTypeCode, selected && selected.name),
-        content_type_name: (selected && selected.name) || ''
+        content_type_name: (selected && selected.name) || '',
+        cover_mode: this.coverMode === 'builtin' ? 'builtin' : 'ai'
       }
     },
     selectedAiCoverPromptOption() {
-      return findAiCoverPromptOption(this.aiCoverPromptVariant, this.aiCoverPromptCatalog)
-    },
-    selectedTemplateTitle() {
-      return (this.selectedTemplate && this.selectedTemplate.title) || ''
+      return findAiCoverPromptOption(this.selectedCoverPromptVariant, this.aiCoverPromptCatalog)
     },
     coverPhotoSrc() {
       return this.coverLocal || this.coverRemoteUrl || ''
     },
-    templateOverlayFallbackSrc() {
-      if (this.coverMode !== 'builtin') return ''
-      const fallback = templateOverlayPreviewFallbackPath(this.selectedTemplate)
-      const path = preserveOverlayAlpha(fallback.path)
-      return path ? this.mediaUrl(path) : ''
-    },
     previewPhotoSrc() {
       return this.previewPhotoLocal || this.coverPhotoSrc
-    },
-    templateOverlay() {
-      if (this.coverMode !== 'builtin') return { path: '', multiply: false }
-      return resolveTemplateOverlay(this.selectedTemplate)
-    },
-    templateOverlaySrc() {
-      const path = preserveOverlayAlpha(this.templateOverlay.path)
-      return path ? this.mediaUrl(path) : ''
-    },
-    templateHasDedicatedOverlay() {
-      const template = this.selectedTemplate || {}
-      const candidates = [
-        template.overlay_url,
-        template.overlay_file_url,
-        template.overlay_image_url,
-        template.overlay_png_url,
-        template.overlay_urls,
-        template.foreground_url,
-        template.png_url,
-        template.mask_url,
-        template.transparent_url,
-        template.layer_url,
-        template.layer_urls
-      ]
-      return candidates.some((value) => (Array.isArray(value) ? value.length > 0 : Boolean(value)))
     }
   },
   async onLoad() {
@@ -853,25 +723,10 @@ export default {
     coverPhotoSrc() {
       this.previewPhotoLocal = ''
       this.previewError = ''
-      this.compositePreviewSrc = ''
-      this.queueCoverComposite()
-    },
-    templateOverlaySrc() {
-      this.previewError = ''
-      this.compositePreviewSrc = ''
-      this.queueCoverComposite()
     },
     coverMode() {
       this.previewError = ''
       this.previewPhotoLocal = ''
-      this.compositePreviewSrc = ''
-      this.compositeFallback = this.coverMode !== 'builtin'
-      this.queueCoverComposite()
-    },
-    builtinCoverTemplates(list) {
-      if (this.coverMode !== 'builtin') return
-      const nextId = syncBuiltinCoverSelection(this.coverTemplateId, list, { autoSelectFirst: true })
-      if (nextId !== this.coverTemplateId) this.coverTemplateId = nextId
     }
   },
   methods: {
@@ -886,123 +741,22 @@ export default {
       }
       this.videoMode = next
     },
-    templateCardSrc(item) {
-      const source = this.templateCardOriginalSrc(item)
-      if (!source) return ''
-      const key = this.templateThumbnailKey(item, source)
-      // 仅展示已完成批次处理的图，避免未进入批次或处理中时提前打 preview 接口。
-      return this.templateThumbnailSources[key] || ''
-    },
-    templateCardOriginalSrc(item) {
-      if (!item) return ''
-      const path = preserveOverlayAlpha(templatePreviewCardPath(item))
-      return path ? mediaUrl(path, { width: 360 }) : ''
-    },
-    templateThumbnailKey(item, source) {
-      return `${String((item && item.id) || '')}:${String(source || '')}`
-    },
-    resetBuiltinCoverImageBatch() {
-      this.builtinCoverVisibleCount = BUILTIN_COVER_PRELOAD_COUNT
-      this._builtinCoverBatchToken += 1
-      this._builtinCoverBatchLoading = false
-    },
-    async prepareTemplateThumbnails(templates, limit = BUILTIN_COVER_PRELOAD_COUNT) {
-      const list = Array.isArray(templates) ? templates : []
-      const capped = limit > 0 ? list.slice(0, limit) : list
-      for (const item of capped) {
-        await this.prepareTemplateThumbnail(item)
-      }
-    },
-    async prepareTemplateThumbnail(item) {
-      const source = this.templateCardOriginalSrc(item)
-      const key = this.templateThumbnailKey(item, source)
-      if (!source || this.templateThumbnailSources[key] || this.templateThumbnailPending[key]) return
-      this.templateThumbnailPending[key] = true
-      try {
-        const path = await this.renderTemplateThumbnail(source)
-        // Canvas 失败时回退原图 URL，保证该批仍能显示，且不会在 pending 阶段提前请求。
-        this.templateThumbnailSources[key] = path || source
-      } catch (error) {
-        this.templateThumbnailSources[key] = source
-      } finally {
-        delete this.templateThumbnailPending[key]
-      }
-    },
-    renderTemplateThumbnail(source) {
-      return new Promise((resolve) => {
-        const query = uni.createSelectorQuery().in(this)
-        query
-          .select('#templateThumbCanvas')
-          .fields({ node: true, size: true })
-          .exec(async (res) => {
-            const target = res && res[0]
-            const canvas = target && target.node
-            if (!canvas) {
-              resolve('')
-              return
-            }
-            try {
-              const width = 216
-              const height = 288
-              canvas.width = width
-              canvas.height = height
-              const ctx = canvas.getContext('2d')
-              ctx.setTransform(1, 0, 0, 1, 0, 0)
-              ctx.clearRect(0, 0, width, height)
-              const result = await this.loadCanvasImage(canvas, source)
-              ctx.drawImage(result.image, 0, 0, width, height)
-              const imageData = ctx.getImageData(0, 0, width, height)
-              clearEdgeConnectedWhiteBackground(imageData.data, width, height)
-              ctx.putImageData(imageData, 0, 0)
-              uni.canvasToTempFilePath({
-                canvas,
-                fileType: 'png',
-                destWidth: width,
-                destHeight: height,
-                success: (output) => resolve((output && output.tempFilePath) || ''),
-                fail: () => resolve('')
-              })
-            } catch (error) {
-              resolve('')
-            }
-          })
-      })
-    },
-    queueCoverComposite() {
-      if (!this.coverPhotoSrc) return
-      if (this.coverMode !== 'builtin') {
-        this.compositeFallback = true
-        this.previewError = ''
-        this.previewPhotoLocal = ''
-        this.compositePreviewSrc = ''
-        return
-      }
-      const token = this.compositeToken + 1
-      this.compositeToken = token
-      this.compositeFallback = false
-      this.compositePreviewSrc = ''
-      this.$nextTick(() => {
-        this.drawCoverComposite(token)
-      })
-    },
     async setCoverMode(mode) {
       if (mode !== 'builtin' && mode !== 'ai') return
       if (this.coverMode === mode) return
       this.coverMode = mode
-      if (mode === 'ai') {
-        this.coverTemplateId = ''
-        await this.loadAiCoverPromptCatalog()
-      } else {
-        await this.ensureCoverTemplatesLoaded()
-        this.coverTemplateId = syncBuiltinCoverSelection(this.coverTemplateId, this.builtinCoverTemplates, {
-          autoSelectFirst: true
-        })
-        await this.ensureBuiltinCoverImageBatch(BUILTIN_COVER_PRELOAD_COUNT)
-      }
+      this.coverTemplateId = ''
+      this.aiCoverPromptVariant = mode === 'ai' ? AI_COVER_SMART_RANDOM_VARIANT : ''
+      this.aiCoverPromptCatalog = []
+      await this.loadAiCoverPromptCatalog()
     },
     selectAiCoverPrompt(item) {
       if (!item || item.selectable === false) {
         uni.showToast({ title: '当前内容类型不可选该模板', icon: 'none' })
+        return
+      }
+      if (this.coverMode === 'builtin') {
+        this.coverTemplateId = item.variant
         return
       }
       this.aiCoverPromptVariant = item.variant
@@ -1024,17 +778,30 @@ export default {
     preloadedAiCoverPromptsFor(typeCode) {
       const code = String(typeCode || '').trim()
       if (!code) return []
-      const map = (this.schema && this.schema.ai_cover_prompts_by_type_code) || {}
+      const mode = this.coverMode === 'builtin' ? 'builtin' : 'ai'
+      const map =
+        mode === 'builtin'
+          ? (this.schema && this.schema.builtin_cover_prompts_by_type_code) || {}
+          : (this.schema && this.schema.ai_cover_prompts_by_type_code) || {}
       const direct = map[code]
-      if (Array.isArray(direct) && direct.length) return direct
       const selected = this.contentTypes.find((item) => item.type_code === code)
       const ctCode = mapNrlxToCtCode(code, selected && selected.name)
-      const mapped = ctCode ? map[ctCode] : null
-      return Array.isArray(mapped) && mapped.length ? mapped : []
+      const mapped = Array.isArray(direct) && direct.length ? direct : ctCode ? map[ctCode] : null
+      return filterCoverPromptsForMode(Array.isArray(mapped) ? mapped : [], mode)
     },
     applyAiCoverPromptCatalog(prompts) {
-      const list = Array.isArray(prompts) ? prompts : []
+      const mode = this.coverMode === 'builtin' ? 'builtin' : 'ai'
+      const list = filterCoverPromptsForMode(prompts, mode)
       this.aiCoverPromptCatalog = list
+      if (mode === 'builtin') {
+        if (this.coverTemplateId && !list.some((row) => row.variant === this.coverTemplateId)) {
+          this.coverTemplateId = ''
+        }
+        if (!this.coverTemplateId && list.length) {
+          this.coverTemplateId = list[0].variant
+        }
+        return
+      }
       if (
         this.aiCoverPromptVariant &&
         !isAiCoverSmartRandomVariant(this.aiCoverPromptVariant) &&
@@ -1050,6 +817,7 @@ export default {
       if (this.serviceEntry !== '装修家居' || !this.contentTypeCode) return
       const typeCode = this.contentTypeCode
       const query = this.aiCoverPromptCatalogQuery
+      const mode = query.cover_mode
       const requestId = this._aiCoverCatalogRequestId + 1
       this._aiCoverCatalogRequestId = requestId
       const preloaded = this.preloadedAiCoverPromptsFor(typeCode)
@@ -1058,17 +826,31 @@ export default {
       this.aiCoverPromptCatalogLoading = true
       try {
         const data = await mpContentApi.listAiCoverPrompts(query)
-        if (requestId !== this._aiCoverCatalogRequestId || this.contentTypeCode !== typeCode) return
+        if (
+          requestId !== this._aiCoverCatalogRequestId ||
+          this.contentTypeCode !== typeCode ||
+          this.coverMode !== mode
+        ) {
+          return
+        }
         const prompts = (data && data.prompts) || []
         this.applyAiCoverPromptCatalog(prompts)
-        const byType = { ...((this.schema && this.schema.ai_cover_prompts_by_type_code) || {}) }
+        const schemaKey =
+          mode === 'builtin' ? 'builtin_cover_prompts_by_type_code' : 'ai_cover_prompts_by_type_code'
+        const byType = { ...((this.schema && this.schema[schemaKey]) || {}) }
         byType[typeCode] = prompts
         const ctCode = query.content_type_code
         if (ctCode && ctCode !== typeCode) byType[ctCode] = prompts
-        this.schema = { ...this.schema, ai_cover_prompts_by_type_code: byType }
+        this.schema = { ...this.schema, [schemaKey]: byType }
       } catch (error) {
-        if (requestId !== this._aiCoverCatalogRequestId || this.contentTypeCode !== typeCode) return
-        // 列表接口失败时保留预加载/已有模板，避免误显示「暂无 AI 封面模板」。
+        if (
+          requestId !== this._aiCoverCatalogRequestId ||
+          this.contentTypeCode !== typeCode ||
+          this.coverMode !== mode
+        ) {
+          return
+        }
+        // 列表接口失败时保留预加载/已有模板，避免误显示「暂无封面模板」。
         if (!this.aiCoverPromptCatalog.length && preloaded.length) {
           this.applyAiCoverPromptCatalog(preloaded)
         }
@@ -1077,235 +859,6 @@ export default {
           this.aiCoverPromptCatalogLoading = false
         }
       }
-    },
-    selectCoverTemplate(templateId) {
-      if (!templateId || this.coverTemplateId === templateId) return
-      this.coverTemplateId = templateId
-      this.queueCoverComposite()
-    },
-    async ensureCoverTemplatesLoaded() {
-      if (this.serviceEntry !== '装修家居') return
-      if (this._coverTemplatesLoaded && (this.schema.hycanvas_templates || []).length) return
-      if (this._coverTemplatesPromise) return this._coverTemplatesPromise
-      const serviceEntry = this.serviceEntry
-      this._coverTemplatesPromise = (async () => {
-        let templates = []
-        try {
-          const data = await mpContentApi.hycanvasTemplates()
-          if (this.serviceEntry !== serviceEntry) return
-          templates = data.hycanvas_templates || []
-        } catch (error) {}
-        try {
-          const extra = extraTemplateList(await mpContentApi.coverTemplates())
-          if (this.serviceEntry !== serviceEntry) return
-          this.hycanvasTemplateExtras = extra
-        } catch (error) {}
-        if (this.serviceEntry !== serviceEntry) return
-        // 列表只拉一次；缩略图由 preload / 切到内置封面时按前 N 条处理。
-        this.applyHycanvasTemplates(templates)
-        this._coverTemplatesLoaded = true
-      })().finally(() => {
-        this._coverTemplatesPromise = null
-      })
-      return this._coverTemplatesPromise
-    },
-    async preloadBuiltinCoverTemplates() {
-      if (this.serviceEntry !== '装修家居' || !this.contentTypeCode) return
-      this.resetBuiltinCoverImageBatch()
-      await this.ensureCoverTemplatesLoaded()
-      await this.ensureBuiltinCoverImageBatch(BUILTIN_COVER_PRELOAD_COUNT)
-    },
-    async ensureBuiltinCoverImageBatch(count = BUILTIN_COVER_PRELOAD_COUNT) {
-      const templates = this.builtinCoverTemplates
-      const target = Math.min(templates.length, Math.max(this.builtinCoverVisibleCount, count))
-      this.builtinCoverVisibleCount = target
-      const token = this._builtinCoverBatchToken
-      const batch = sliceTemplateBatch(templates, 0, target)
-      await this.prepareTemplateThumbnails(batch, 0)
-      if (token !== this._builtinCoverBatchToken) return
-    },
-    async loadMoreBuiltinCoverImages() {
-      if (this.coverMode !== 'builtin' || this._builtinCoverBatchLoading) return
-      const total = this.builtinCoverTemplates.length
-      if (this.builtinCoverVisibleCount >= total) return
-      const from = this.builtinCoverVisibleCount
-      const next = nextTemplateBatchCount(from, total, BUILTIN_COVER_PRELOAD_COUNT)
-      if (next <= from) return
-      this._builtinCoverBatchLoading = true
-      const token = this._builtinCoverBatchToken
-      this.builtinCoverVisibleCount = next
-      try {
-        const batch = sliceTemplateBatch(this.builtinCoverTemplates, from, next - from)
-        await this.prepareTemplateThumbnails(batch, 0)
-      } finally {
-        if (token === this._builtinCoverBatchToken) {
-          this._builtinCoverBatchLoading = false
-        }
-      }
-    },
-    loadLocalImage(src) {
-      return new Promise((resolve, reject) => {
-        if (!src) {
-          reject(new Error('missing image'))
-          return
-        }
-        if (/^(wxfile:|file:|http:\/\/tmp\/|https:\/\/tmp\/)/i.test(src)) {
-          resolve(src)
-          return
-        }
-        const downloadThenResolve = () => {
-          downloadMediaToTempFile(src).then(resolve).catch(reject)
-        }
-        // 带 access_token 的本地/线上代理图：优先 downloadFile，getImageInfo 在模拟器对 127.0.0.1 更不稳定。
-        if (/^https?:\/\//i.test(src) && /access_token=|\/api\//i.test(src)) {
-          downloadThenResolve()
-          return
-        }
-        uni.getImageInfo({
-          src,
-          success: (info) => resolve((info && info.path) || src),
-          fail: downloadThenResolve
-        })
-      })
-    },
-    loadCanvasImage(canvas, src) {
-      return this.loadLocalImage(src).then(
-        (path) =>
-          new Promise((resolve, reject) => {
-            const image = canvas.createImage()
-            image.onload = () => resolve({ image, path })
-            image.onerror = () => reject(new Error('image load failed'))
-            image.src = path
-          })
-      )
-    },
-    async drawCoverComposite(token, attempt) {
-      const photoSrc = this.coverPhotoSrc
-      const overlaySrc = this.templateOverlaySrc
-      const round = attempt || 0
-      if (!photoSrc || token !== this.compositeToken) return
-      const query = uni.createSelectorQuery().in(this)
-      query
-        .select('#xhsCompositeCanvas')
-        .fields({ node: true, size: true })
-        .exec((res) => {
-          this.runCoverComposite(token, round, res, photoSrc, overlaySrc)
-        })
-    },
-    async runCoverComposite(token, round, res, photoSrc, overlaySrc) {
-          const target = res && res[0]
-          const canvas = target && target.node
-          const cssWidth = target && target.width
-          const cssHeight = target && target.height
-          if (!canvas || !cssWidth || !cssHeight) {
-            if (round < 5 && token === this.compositeToken) {
-              setTimeout(() => this.drawCoverComposite(token, round + 1), 80)
-          } else if (token === this.compositeToken) {
-            this.compositeFallback = true
-            this.previewError = '封面预览初始化失败，请稍后重试'
-          }
-          return
-        }
-        try {
-            const ctx = canvas.getContext('2d')
-            const width = 1080
-            const height = 1440
-          canvas.width = width
-          canvas.height = height
-          ctx.setTransform(1, 0, 0, 1, 0, 0)
-          const photoResult = await this.loadCanvasImage(canvas, photoSrc)
-          if (token !== this.compositeToken) return
-          this.previewPhotoLocal = photoResult.path
-          const photo = photoResult.image
-          if (!overlaySrc) {
-            this.compositeFallback = true
-            this.previewError = '当前模板没有可用的叠加图，请更换模板'
-            return
-          }
-          let overlayResult
-          let useDedicatedOverlay = false
-          try {
-            overlayResult = await this.loadCanvasImage(canvas, overlaySrc)
-            useDedicatedOverlay = this.templateHasDedicatedOverlay
-          } catch (overlayError) {
-            const fallbackSrc = this.templateOverlayFallbackSrc
-            if (fallbackSrc && fallbackSrc !== overlaySrc) {
-              overlayResult = await this.loadCanvasImage(canvas, fallbackSrc)
-              useDedicatedOverlay = false
-            } else {
-              throw overlayError
-            }
-          }
-          if (token !== this.compositeToken) return
-          const overlayImage = overlayResult.image
-          ctx.clearRect(0, 0, width, height)
-          ctx.globalCompositeOperation = 'source-over'
-          const rect = aspectFillSourceRect(photo.width, photo.height, width, height)
-          ctx.drawImage(photo, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, width, height)
-          if (useDedicatedOverlay) {
-            ctx.drawImage(overlayImage, 0, 0, width, height)
-            this.exportCoverComposite(canvas, token, width, height)
-            return
-          }
-          let overlayData = null
-          ctx.clearRect(0, 0, width, height)
-          ctx.drawImage(overlayImage, 0, 0, width, height)
-          try {
-            overlayData = ctx.getImageData(0, 0, width, height)
-            const corners = sampleOverlayCorners(overlayData.data, width, height)
-            if (shouldPadWhiteType(overlayData.data, corners)) {
-              padWhiteTypeWithBlack(overlayData.data, width, height)
-            } else if (overlayLooksOpaqueWhite(corners)) {
-              knockoutWhiteBackground(overlayData.data)
-            }
-          } catch (error) {
-            overlayData = null
-          }
-          ctx.clearRect(0, 0, width, height)
-          ctx.globalCompositeOperation = 'source-over'
-          ctx.drawImage(photo, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, width, height)
-            if (overlayData) {
-              const photoData = ctx.getImageData(0, 0, width, height)
-              sourceOver(photoData.data, overlayData.data)
-              ctx.putImageData(photoData, 0, 0)
-              this.exportCoverComposite(canvas, token, width, height)
-          } else if (overlayImage) {
-            this.compositeFallback = true
-            this.previewError = '模板叠加处理失败，请更换模板后重试'
-          } else {
-            this.compositeFallback = true
-            this.previewError = '模板叠加图加载失败，请稍后重试'
-          }
-        } catch (error) {
-          if (token === this.compositeToken) {
-            this.compositeFallback = true
-            this.previewError = '封面原图或模板加载失败，请检查网络后重试'
-          }
-        }
-    },
-    exportCoverComposite(canvas, token, width, height) {
-      uni.canvasToTempFilePath({
-        canvas,
-        fileType: 'png',
-        destWidth: width,
-        destHeight: height,
-        success: (output) => {
-          if (token !== this.compositeToken) return
-          const path = (output && output.tempFilePath) || ''
-          if (!path) {
-            this.compositeFallback = true
-            this.previewError = '模板叠加处理失败，请更换模板后重试'
-            return
-          }
-          this.compositePreviewSrc = path
-          this.compositeFallback = false
-        },
-        fail: () => {
-          if (token !== this.compositeToken) return
-          this.compositeFallback = true
-          this.previewError = '模板叠加处理失败，请更换模板后重试'
-        }
-      })
     },
     handleCoverPreviewImageError() {
       if (!this.previewPhotoLocal) this.previewError = '封面原图加载失败，请检查网络后重试'
@@ -1341,9 +894,6 @@ export default {
       this.closeRegion()
       this.previewPhotoLocal = ''
       this.previewError = ''
-      this.compositePreviewSrc = ''
-      this.compositeFallback = false
-      this.compositeToken += 1
       this.aiCoverPromptVariant = AI_COVER_SMART_RANDOM_VARIANT
       this.aiCoverPromptCatalog = []
     },
@@ -1394,10 +944,8 @@ export default {
           return
         }
       }
-      // 直出准备成功后只拉一次 AI 封面；内置封面列表预拉并只处理前 10 条缩略图。
       if (this.isHomeDecor) {
         this.loadAiCoverPromptCatalog()
-        this.preloadBuiltinCoverTemplates()
       }
       // 先高亮卡片，再进入业务变量步骤
       this._typeSelectTimer = setTimeout(() => {
@@ -1616,10 +1164,6 @@ export default {
       this.resetProductionFormState()
       this.schema = createInitialSchema()
       this.schemaLoaded = false
-      this.hycanvasTemplateExtras = []
-      this._coverTemplatesLoaded = false
-      this._coverTemplatesPromise = null
-      this.resetBuiltinCoverImageBatch()
       if (value === '视频生产') {
         this.serviceEntry = '装修家居'
         return
@@ -1668,17 +1212,6 @@ export default {
         return false
       } finally {
         this.schemaLoading = false
-      }
-    },
-    applyHycanvasTemplates(templates) {
-      const mergedTemplates = mergeCoverTemplates(templates, this.hycanvasTemplateExtras)
-      this.schema = { ...this.schema, hycanvas_templates: mergedTemplates }
-      if (this.coverMode === 'builtin') {
-        this.coverTemplateId = syncBuiltinCoverSelection(this.coverTemplateId, this.builtinCoverTemplates, {
-          autoSelectFirst: true
-        })
-      } else {
-        this.coverTemplateId = ''
       }
     },
     matchFrameArea(text) {
@@ -2012,7 +1545,7 @@ export default {
           return
         }
         if (this.coverMode === 'builtin' && !this.coverTemplateId) {
-          uni.showToast({ title: '请选择小红书封面模板', icon: 'none' })
+          uni.showToast({ title: '请选择一个内置封面模板', icon: 'none' })
           return
         }
         if (this.coverMode === 'ai' && !this.aiCoverPromptVariant) {
@@ -2061,9 +1594,13 @@ export default {
           payload.cover_asset_ids = coverAssetIds
           payload.image_item_id = this.imageItemId || undefined
           payload.cover_mode = this.coverMode === 'ai' ? 'ai' : 'builtin'
-          payload.hycanvas_template_id =
-            payload.cover_mode === 'builtin' ? this.coverTemplateId || undefined : null
-          if (payload.cover_mode === 'ai') {
+          payload.hycanvas_template_id = null
+          if (payload.cover_mode === 'builtin') {
+            payload.ai_cover_prompt_random = false
+            payload.ai_cover_prompt_variant = this.coverTemplateId
+            const slotIndex = this.selectedAiCoverPromptOption && this.selectedAiCoverPromptOption.slot_index
+            if (slotIndex != null) payload.featured_cover_template_index = slotIndex
+          } else {
             const random = isAiCoverSmartRandomVariant(this.aiCoverPromptVariant)
             payload.ai_cover_prompt_random = random
             if (!random) {
@@ -2820,22 +2357,6 @@ input,
   height: 96px;
   overflow: hidden;
   background: #d9d9d9;
-}
-.template-thumb-canvas,
-.xhs-composite-canvas {
-  position: fixed;
-  left: -10000px;
-  top: -10000px;
-  opacity: 0;
-  pointer-events: none;
-}
-.template-thumb-canvas {
-  width: 216px;
-  height: 288px;
-}
-.xhs-composite-canvas {
-  width: 270px;
-  height: 360px;
 }
 .tpl-image {
   display: block;

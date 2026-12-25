@@ -84,7 +84,7 @@ export function setToken(token) {
 }
 
 const LOCAL_FILE_RE = /^(wxfile:|file:|blob:|http:\/\/tmp\/|https:\/\/tmp\/)/i
-const ALREADY_OPTIMIZED_RE = /(?:x-oss-process|imageMogr2|imageView2|format=webp|\/format,webp)/i
+const ALREADY_OPTIMIZED_RE = /(?:x-oss-process|x-oss-signature|x-oss-credential|imageMogr2|imageView2|format=webp|\/format,webp)/i
 
 function appendQuery(url, extra) {
   if (!url || !extra) return url
