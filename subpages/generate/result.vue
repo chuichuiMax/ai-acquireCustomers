@@ -8,6 +8,9 @@
       <text class="label">正文</text>
       <text class="body">{{ bodyText }}</text>
     </view>
+    <view class="regen-btn" :class="{ disabled: regenerating }" @click="regenerateCopy">
+      {{ regenerating ? '正在重新生成' : '重新生成' }}
+    </view>
     <view v-if="tagsText" class="card">
       <text class="label">话题标签</text>
       <text class="tags">{{ tagsText }}</text>
@@ -37,7 +40,8 @@ export default {
     return {
       taskId: '',
       serviceEntry: '',
-      artifact: {}
+      artifact: {},
+      regenerating: false
     }
   },
   computed: {
@@ -116,6 +120,20 @@ export default {
         data: String(text),
         success: () => uni.showToast({ title, icon: 'none' })
       })
+    },
+    async regenerateCopy() {
+      if (this.regenerating || !this.taskId) return
+      this.regenerating = true
+      try {
+        await mpContentApi.regenerateCopy(this.taskId, {})
+        uni.redirectTo({
+          url: `/subpages/generate/locked?task_id=${this.taskId}&service_entry=${encodeURIComponent(this.serviceEntry || '')}`
+        })
+      } catch (error) {
+        uni.showToast({ title: errorMessage(error) || '重新生成失败', icon: 'none' })
+      } finally {
+        this.regenerating = false
+      }
     },
     saveCover() {
       if (!this.coverUrl) return
@@ -223,6 +241,20 @@ export default {
   gap: 8px;
   margin-top: 0;
   position: static;
+}
+.regen-btn {
+  margin: 0 0 12px;
+  height: 44px;
+  line-height: 44px;
+  border-radius: 10px;
+  text-align: center;
+  background: #BE2D22;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.regen-btn.disabled {
+  opacity: 0.6;
 }
 .page.compact .copy-bar {
   margin-top: 0;

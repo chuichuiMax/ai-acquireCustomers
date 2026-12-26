@@ -49,3 +49,10 @@ test('cdn urls still receive image optimize query params', () => {
     'https://bucket.oss-cn-hangzhou.aliyuncs.com/a.png?x-oss-process=image/format,webp/resize,w_360/quality,q_72'
   )
 })
+
+test('signed oss urls skip extra image process params', () => {
+  const { thumbUrl } = loadMediaHelpers()
+  const signed =
+    'https://hongyang01.oss-cn-beijing.aliyuncs.com/content-covers/a.png?x-oss-credential=ak&x-oss-signature=sig'
+  assert.equal(thumbUrl(signed, 400), signed)
+})

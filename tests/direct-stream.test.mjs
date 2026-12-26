@@ -32,6 +32,17 @@ test('direct stream accumulates title and body deltas like PC', () => {
   assert.equal(directStreamHeading(state), '正在生成内容')
 })
 
+test('keep cover regenerate skips cover phase after copy is generated', () => {
+  let state = createDirectStreamState(true)
+  state = applyDirectStreamEvent(state, 'content.generated', {
+    keep_cover: true,
+    artifact_id: 'artifact-1'
+  })
+  assert.equal(state.phase, 'completing')
+  assert.equal(state.keepCover, true)
+  assert.equal(directStreamHeading(state), '正在整理最终结果')
+})
+
 test('reduceEventsToDirectStream replays run events from getRun polling', () => {
   const state = reduceEventsToDirectStream(
     [
