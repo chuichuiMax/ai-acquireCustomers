@@ -407,6 +407,8 @@ export const mpContentApi = {
   getTask: (taskId) => request({ url: `/api/mp/content/tasks/${taskId}` }),
   startRun: (taskId, data = {}) =>
     request({ url: `/api/mp/content/tasks/${taskId}/runs`, method: 'POST', data }),
+  regenerateCopy: (taskId, data = {}) =>
+    request({ url: `/api/mp/content/tasks/${taskId}/regenerate-copy`, method: 'POST', data }),
   startDirectRun: (taskId, data = {}) =>
     request({ url: `/api/mp/content/tasks/${taskId}/direct-generate`, method: 'POST', data }),
   getRun: (runId) => request({ url: `/api/mp/content/runs/${runId}` }),

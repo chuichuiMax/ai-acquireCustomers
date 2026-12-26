@@ -20,7 +20,8 @@ export function createDirectStreamState(active = false) {
     phase: active ? 'generating' : 'idle',
     title: '',
     body: '',
-    topics: []
+    topics: [],
+    keepCover: false
   }
 }
 
@@ -38,7 +39,10 @@ export function applyDirectStreamEvent(state, eventType, payload = {}) {
         ? [...value]
         : [...(next.topics || []), ...(Array.isArray(delta) ? delta : [])]
     }
-  } else if (next.active && ['content.generated', 'content.cover.started'].includes(eventType)) {
+  } else if (next.active && eventType === 'content.generated') {
+    next.keepCover = Boolean(body.keep_cover || body.skip_cover)
+    next.phase = next.keepCover ? 'completing' : 'cover'
+  } else if (next.active && eventType === 'content.cover.started') {
     next.phase = 'cover'
   } else if (next.active && eventType === 'content.cover.completed') {
     next.phase = 'completing'
@@ -109,6 +113,7 @@ export function directStreamShowHeader(state) {
 
 export function directStreamHeading(state) {
   if (state?.phase === 'failed') return '内容生成失败'
+  if (state?.keepCover && state?.phase === 'completing') return '正在整理最终结果'
   if (state?.phase === 'cover' || state?.phase === 'completing') return '正在生成封面'
   if (state?.phase === 'completed') return '内容生成完成'
   return '正在生成内容'
@@ -116,6 +121,7 @@ export function directStreamHeading(state) {
 
 export function directStreamProgressText(state) {
   if (state?.phase === 'failed') return '生成中断，请稍后重试或返回修改参数。'
+  if (state?.keepCover && state?.phase === 'completing') return '文案已生成，正在整理最终结果…'
   if (state?.phase === 'cover') return '正文已生成，正在制作并绑定封面…'
   if (state?.phase === 'completing') return '封面已生成，正在整理最终结果…'
   if (state?.body) return '大模型正在继续输出内容'

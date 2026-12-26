@@ -1598,15 +1598,15 @@ export default {
           if (payload.cover_mode === 'builtin') {
             payload.ai_cover_prompt_random = false
             payload.ai_cover_prompt_variant = this.coverTemplateId
-            const slotIndex = this.selectedAiCoverPromptOption && this.selectedAiCoverPromptOption.slot_index
-            if (slotIndex != null) payload.featured_cover_template_index = slotIndex
+            const slotIndex = Number(this.selectedAiCoverPromptOption && this.selectedAiCoverPromptOption.slot_index)
+            if (slotIndex >= 1) payload.featured_cover_template_index = slotIndex
           } else {
             const random = isAiCoverSmartRandomVariant(this.aiCoverPromptVariant)
             payload.ai_cover_prompt_random = random
             if (!random) {
               payload.ai_cover_prompt_variant = this.aiCoverPromptVariant
-              const slotIndex = this.selectedAiCoverPromptOption && this.selectedAiCoverPromptOption.slot_index
-              if (slotIndex != null) payload.featured_cover_template_index = slotIndex
+              const slotIndex = Number(this.selectedAiCoverPromptOption && this.selectedAiCoverPromptOption.slot_index)
+              if (slotIndex >= 1) payload.featured_cover_template_index = slotIndex
             }
           }
           formValues.cover_asset_ids = coverAssetIds
