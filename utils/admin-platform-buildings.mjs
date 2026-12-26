@@ -1,7 +1,11 @@
 import { buildingIdOf, sameBuildingId } from './admin-platform-building-match.mjs'
 import { BUILDING_MASTER_PLANS, BUILDING_PROFILE_DEFAULT, BUILDING_UNIT_SEED } from './admin-platform-seed.mjs'
 import { albumTabsFromPhotoAlbum, masterPlanUrlFromBuilding } from './building-photo-album.mjs'
-import { estateImageOriginalUrl, estateImageThumbUrl } from './estate-public-image.mjs'
+import {
+  estateImageOriginalUrl,
+  estateImageThumbUrl,
+  estatePublicSitePath
+} from './estate-public-image.mjs'
 
 /** 湖南省 14 个地级行政区（楼盘列表「所属区域」筛选） */
 export const HUNAN_PREFECTURE_CITIES = Object.freeze([
@@ -217,6 +221,9 @@ export function buildingProfile(row = {}) {
 function normalizeMediaAssetPath(path) {
   const raw = String(path || '').trim()
   if (!raw) return ''
+  if (raw.startsWith('/public/')) return raw.split('?')[0]
+  const site = estatePublicSitePath(raw)
+  if (site.startsWith('/public/')) return site
   if (!/^https?:\/\//i.test(raw)) return raw
   try {
     const { pathname } = new URL(raw)

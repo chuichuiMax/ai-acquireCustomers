@@ -18,6 +18,10 @@ test('generate page offers builtin and AI cover modes like PC content studio', (
   assert.match(page, /选择封面模板 \*/)
   assert.match(page, /aiCoverPromptCatalog/)
   assert.match(page, /selectedCoverPromptVariant/)
+  assert.match(page, /builtin-cover-templates\.mjs/)
+  assert.match(page, /coverPromptCatalogEmptyText/)
+  assert.match(page, /cover-overlay\.mjs/)
+  assert.match(page, /preserveOverlayAlpha/)
 })
 
 test('cover lists load from cover-mode prompt catalogs instead of HyCanvas templates', () => {

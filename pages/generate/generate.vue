@@ -208,7 +208,7 @@
             </view>
           </scroll-view>
           <text v-if="!aiCoverPromptCatalogLoading && !aiCoverPromptCatalog.length" class="tpl-empty">
-            {{ coverMode === 'builtin' ? '当前内容类型暂无可用内置封面' : '暂无 AI 封面模板，请稍后再试' }}
+            {{ coverPromptCatalogEmptyText }}
           </text>
         </view>
         <view v-if="coverPhotoSrc" class="xhs-preview">
@@ -357,6 +357,8 @@ import {
   findAiCoverPromptOption,
   isAiCoverSmartRandomVariant
 } from '../../utils/ai-cover-prompt-catalog.mjs'
+import { builtinCoverEmptyText } from '../../utils/builtin-cover-templates.mjs'
+import { preserveOverlayAlpha } from '../../utils/cover-overlay.mjs'
 
 const REGION_INITIAL = {
   '芙': 'F', '天': 'T', '岳': 'Y', '开': 'K', '雨': 'Y', '望': 'W', '长': 'C', '浏': 'L', '宁': 'N',
@@ -529,6 +531,15 @@ export default {
     }
   },
   computed: {
+    coverPromptCatalogEmptyText() {
+      if (this.coverMode !== 'builtin') {
+        return '暂无 AI 封面模板，请稍后再试'
+      }
+      const selected = (this.schema.content_types || []).find(
+        (item) => item.type_code === this.contentTypeCode
+      )
+      return builtinCoverEmptyText(this.aiCoverPromptCatalog, (selected && selected.name) || '')
+    },
     isDecorTab() {
       return this.activeEntry === '装修家居'
     },
@@ -773,7 +784,7 @@ export default {
       }
       const path = String(item.preview_url)
       const joined = params.length ? `${path}${path.includes('?') ? '&' : '?'}${params.join('&')}` : path
-      return mediaUrl(joined)
+      return preserveOverlayAlpha(mediaUrl(joined))
     },
     preloadedAiCoverPromptsFor(typeCode) {
       const code = String(typeCode || '').trim()

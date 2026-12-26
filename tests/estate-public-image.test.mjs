@@ -4,15 +4,34 @@ import test from 'node:test'
 import {
   estateImageOriginalUrl,
   estateImageThumbUrl,
+  estatePublicSitePath,
   setEstateOssPublicBaseUrl
 } from '../utils/estate-public-image.mjs'
 
-test('estate OSS thumb vs original', () => {
-  setEstateOssPublicBaseUrl('https://bucket.oss-cn-hangzhou.aliyuncs.com')
-  const path = '/public/images/estate-building-album/x/001.jpg'
+test('OSS estate-plans URL maps to site /public/ path', () => {
+  const oss =
+    'https://hongyang01.oss-cn-beijing.aliyuncs.com/estate-plans/7a1dd38e0f8e4870951e087727abd00c.jpg'
   assert.equal(
-    estateImageOriginalUrl(path, 'https://ai.hi-run.net'),
-    'https://bucket.oss-cn-hangzhou.aliyuncs.com/images/estate-building-album/x/001.jpg'
+    estatePublicSitePath(oss),
+    '/public/estate-plans/7a1dd38e0f8e4870951e087727abd00c.jpg'
   )
-  assert.match(estateImageThumbUrl(path, 360, 'https://ai.hi-run.net'), /resize,w_360/)
+})
+
+test('estate images use api base + /public/, not OSS直链', () => {
+  setEstateOssPublicBaseUrl('https://hongyang01.oss-cn-beijing.aliyuncs.com')
+  const oss =
+    'https://hongyang01.oss-cn-beijing.aliyuncs.com/estate-plans/abc.jpg'
+  assert.equal(
+    estateImageOriginalUrl(oss, 'https://ai.hi-run.net'),
+    'https://ai.hi-run.net/public/estate-plans/abc.jpg'
+  )
+  assert.equal(
+    estateImageThumbUrl(oss, 360, 'https://ai.hi-run.net'),
+    'https://ai.hi-run.net/public/estate-plans/abc.jpg'
+  )
+  const album = '/public/images/estate-building-album/x/001.jpg'
+  assert.equal(
+    estateImageOriginalUrl(album, 'https://ai.hi-run.net'),
+    'https://ai.hi-run.net/public/images/estate-building-album/x/001.jpg'
+  )
 })

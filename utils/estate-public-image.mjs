@@ -1,6 +1,6 @@
-/** 楼盘公开图：列表/缩略图 OSS 压缩，点击预览用 OSS 原图（与 PC `estatePublicImage.js` 同源） */
+/** 楼盘公开图：走站点 /public/ 反代（私有 OSS 桶不可小程序直连）；与 PC `estatePublicImage.js` 同源 */
 
-import { encodePublicSitePath, publicMediaUrl } from './request.js'
+import { encodePublicSitePath } from './request.js'
 
 const RASTER_EXT = /\.(jpe?g|png|webp|gif|heic|heif|bmp)(\?|#|$)/i
 const ESTATE_PUBLIC_MARKERS = [
@@ -15,6 +15,7 @@ const LOCAL_PREVIEW_RE = /^(wxfile:|file:|blob:|data:|http:\/\/tmp\/|https:\/\/t
 
 let ossPublicBaseUrl = ''
 
+/** @deprecated 私有桶场景下展示应走 apiBase + /public/，勿依赖 OSS 直链 */
 export function setEstateOssPublicBaseUrl(url) {
   const base = String(url || '').trim().replace(/\/$/, '')
   if (base) ossPublicBaseUrl = base
@@ -29,19 +30,18 @@ function stripProcessQuery(url) {
   return String(url).split('?')[0].split('#')[0]
 }
 
-export function normalizeEstateMediaPath(path) {
+function normalizeStoredPath(path) {
   const raw = String(path || '').trim()
   if (!raw) return ''
   if (LOCAL_PREVIEW_RE.test(raw)) return raw
   if (raw.startsWith('/public/http://') || raw.startsWith('/public/https://')) {
-    return normalizeEstateMediaPath(raw.slice('/public/'.length))
+    return normalizeStoredPath(raw.slice('/public/'.length))
   }
   if (raw.startsWith('/public/')) return raw.split('?')[0]
   if (/^https?:\/\//i.test(raw)) {
     try {
       const { pathname } = new URL(raw)
       if (pathname.startsWith('/public/')) return pathname
-      if (/aliyuncs\.com|oss-cn-|oss-accelerate/i.test(raw)) return raw.split('?')[0]
     } catch {
       return raw
     }
@@ -49,12 +49,46 @@ export function normalizeEstateMediaPath(path) {
   }
   const key = raw.replace(/^\/+/, '')
   if (key.startsWith('public/')) return `/${key.split('?')[0]}`
-  if (key.startsWith('/')) return raw.split('?')[0]
+  if (key.startsWith('http://') || key.startsWith('https://')) return normalizeStoredPath(key)
   return `/public/${key.split('?')[0]}`
 }
 
+export function estatePublicSitePath(path) {
+  const raw = stripProcessQuery(path).trim()
+  if (!raw || LOCAL_PREVIEW_RE.test(raw)) return raw
+  if (raw.startsWith('/public/')) return raw
+  if (/^https?:\/\//i.test(raw)) {
+    try {
+      const { pathname } = new URL(raw)
+      if (pathname.startsWith('/public/')) return pathname
+      for (const marker of ESTATE_PUBLIC_MARKERS) {
+        const idx = pathname.indexOf(marker)
+        if (idx >= 0) return `/public${pathname.slice(idx)}`
+      }
+      const bare = (pathname || '').replace(/^\/+/, '')
+      for (const marker of ESTATE_PUBLIC_MARKERS) {
+        const m = marker.startsWith('/') ? marker.slice(1) : marker
+        if (bare.includes(m.replace(/\/$/, ''))) {
+          const pos = bare.indexOf(m.replace(/^\//, '').split('/')[0])
+          if (pos >= 0) return `/public/${bare.slice(pos)}`
+        }
+      }
+    } catch {
+      return raw
+    }
+    return raw
+  }
+  const site = normalizeStoredPath(raw)
+  return site.startsWith('/public/') ? site : raw
+}
+
+/** @deprecated 使用 estatePublicSitePath */
+export function normalizeEstateMediaPath(path) {
+  return estatePublicSitePath(path) || normalizeStoredPath(path)
+}
+
 function estatePublicObjectKey(path) {
-  const site = normalizeEstateMediaPath(path)
+  const site = estatePublicSitePath(path) || normalizeStoredPath(path)
   if (!site || LOCAL_PREVIEW_RE.test(site)) return ''
   if (/^https?:\/\//i.test(site)) {
     if (!/aliyuncs\.com|oss-cn-|oss-accelerate/i.test(site)) return ''
@@ -70,7 +104,7 @@ function estatePublicObjectKey(path) {
 }
 
 export function isEstatePublicRasterImage(path) {
-  const site = normalizeEstateMediaPath(path)
+  const site = estatePublicSitePath(path) || normalizeStoredPath(path)
   if (!site || LOCAL_PREVIEW_RE.test(site)) return false
   if (!RASTER_EXT.test(site)) return false
   if (/^https?:\/\//i.test(site)) {
@@ -97,9 +131,17 @@ function applyOssImageProcess(url, { format = 'webp', width = 0, quality = 72 } 
 }
 
 function siteFallbackUrl(path, baseUrl = '') {
-  const site = normalizeEstateMediaPath(path)
+  const site = estatePublicSitePath(path) || normalizeStoredPath(path)
   if (!site || LOCAL_PREVIEW_RE.test(site)) return site
-  if (/^https?:\/\//i.test(site)) return site
+  if (/^https?:\/\//i.test(site)) {
+    const converted = estatePublicSitePath(site)
+    if (converted.startsWith('/public/')) {
+      const root = String(baseUrl || '').replace(/\/$/, '')
+      const encoded = encodePublicSitePath(converted)
+      return root ? `${root}${encoded}` : encoded
+    }
+    return site
+  }
   const root = String(baseUrl || '').replace(/\/$/, '')
   const encoded = encodePublicSitePath(site)
   return root ? `${root}${encoded}` : encoded
@@ -108,17 +150,18 @@ function siteFallbackUrl(path, baseUrl = '') {
 export function estateImageOriginalUrl(path, baseUrl = '') {
   if (!path) return ''
   if (!isEstatePublicRasterImage(path)) return siteFallbackUrl(path, baseUrl)
-  const key = estatePublicObjectKey(path)
-  if (key && ossPublicBaseUrl) return `${ossPublicBaseUrl}/${key}`
-  const site = normalizeEstateMediaPath(path)
-  if (/^https?:\/\//i.test(site)) return stripProcessQuery(site)
-  return siteFallbackUrl(site, baseUrl)
+  const sitePath = estatePublicSitePath(path)
+  if (sitePath.startsWith('/public/')) return siteFallbackUrl(sitePath, baseUrl)
+  if (/^https?:\/\//i.test(sitePath)) return stripProcessQuery(sitePath)
+  return siteFallbackUrl(sitePath, baseUrl)
 }
 
 export function estateImageThumbUrl(path, width = 480, baseUrl = '') {
   if (!path) return ''
   if (!isEstatePublicRasterImage(path)) return siteFallbackUrl(path, baseUrl)
+  const sitePath = estatePublicSitePath(path)
+  if (sitePath.startsWith('/public/')) return siteFallbackUrl(sitePath, baseUrl)
   const original = estateImageOriginalUrl(path, baseUrl)
   const optimized = applyOssImageProcess(original, { format: 'webp', width, quality: 72 })
-  return optimized || siteFallbackUrl(path, baseUrl)
+  return optimized || original || siteFallbackUrl(path, baseUrl)
 }

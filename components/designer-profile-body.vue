@@ -181,7 +181,7 @@ export default {
   padding: 18px 16px 8px;
 }
 .section-cases {
-  padding-bottom: 24px;
+  padding-bottom: 8px;
 }
 .section-title {
   display: block;

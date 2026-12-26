@@ -8,6 +8,7 @@
         :designer-name="designerName"
         @open-case="openCase"
       />
+      <view class="scroll-tail" />
     </scroll-view>
 
     <view v-if="profile && !loading" class="share-fab" @click="openShareSheet">
@@ -211,8 +212,10 @@ export default {
 }
 .scroll {
   height: 100vh;
-  box-sizing: border-box;
-  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+}
+/* 仅留安全区，分享 FAB 在右下角悬浮，不占用大面积底部留白 */
+.scroll-tail {
+  height: calc(16px + env(safe-area-inset-bottom));
 }
 .share-fab {
   position: fixed;

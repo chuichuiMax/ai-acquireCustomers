@@ -420,6 +420,7 @@ import {
   planIsImage,
   planMediaKind,
   planShareMetaLine,
+  planSharePublicPath,
   planUploadDateDisplay,
   plansForBuilding,
   removeEarlyStagePlanForBuilding
@@ -881,7 +882,7 @@ export default {
     planUploadDateDisplay,
     planThumbSrc(plan) {
       const file = planFileEntries(plan)[0]
-      const url = file && file.url
+      const url = planSharePublicPath(file && file.url)
       if (!url) return ''
       return planIsImage(plan) ? estateImageThumbUrl(url, 360, BASE_URL) : resolveAdminPublicAsset(url, BASE_URL)
     },
@@ -927,7 +928,7 @@ export default {
     openPlanRecord(plan) {
       const entries = planFileEntries(plan)
       const file = entries[0]
-      const url = (file && file.url) || ''
+      const url = planSharePublicPath((file && file.url) || '')
       if (!url) {
         uni.showToast({ title: '这条方案没有文件', icon: 'none' })
         return

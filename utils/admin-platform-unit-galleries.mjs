@@ -134,6 +134,52 @@ export function unitGalleryUploadFieldHint(materialType) {
   return ''
 }
 
+/** 与 PC `web/src/constants/unitGalleryUploadRules.js` 同源 */
+export const UNIT_GALLERY_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+export const UNIT_GALLERY_VIDEO_MAX_BYTES = 200 * 1024 * 1024
+export const UNIT_GALLERY_DOC_MAX_BYTES = 500 * 1024 * 1024
+
+export function unitGalleryUploadSizeHint(materialType) {
+  const tab = String(materialType || '').trim()
+  if (tab === '毛坯图' || tab === '效果图' || tab === '平面图') {
+    return '图片≤5MB、视频≤200MB'
+  }
+  return ''
+}
+
+export function mediaKindFromUploadPicker(fileOrSlot) {
+  const explicit = String(fileOrSlot?.kind || '').toLowerCase()
+  if (explicit) return explicit
+  if (fileOrSlot?.fileType === 'video') return 'video'
+  const name = String(fileOrSlot?.name || fileOrSlot?.path || fileOrSlot?.tempFilePath || '')
+  if (UNIT_GALLERY_VIDEO_EXT.test(name)) return 'video'
+  return officeKindFromFileName(name) || 'image'
+}
+
+export function unitGalleryUploadSizeLimitBytes(kind) {
+  const mediaKind = String(kind || '').toLowerCase()
+  if (mediaKind === 'video') return UNIT_GALLERY_VIDEO_MAX_BYTES
+  if (mediaKind === 'image') return UNIT_GALLERY_IMAGE_MAX_BYTES
+  if (['pdf', 'word', 'excel', 'ppt', 'cad'].includes(mediaKind)) return UNIT_GALLERY_DOC_MAX_BYTES
+  return 0
+}
+
+export function unitGalleryUploadTooLargeMessage(kind) {
+  const mediaKind = String(kind || '').toLowerCase()
+  if (mediaKind === 'video') return '视频大小不能超过 200MB'
+  if (mediaKind === 'image') return '图片大小不能超过 5MB'
+  if (['pdf', 'word', 'excel', 'ppt', 'cad'].includes(mediaKind)) return '文件大小不能超过 500MB'
+  return '文件过大'
+}
+
+export function unitGalleryUploadFileWithinSizeLimit(fileOrSlot) {
+  const kind = mediaKindFromUploadPicker(fileOrSlot)
+  const limit = unitGalleryUploadSizeLimitBytes(kind)
+  const size = Number(fileOrSlot?.size || 0)
+  if (!limit || !size) return true
+  return size <= limit
+}
+
 export function unitGalleryItemIsShareable(item) {
   if (unitGalleryIsRoamingMaterial(item?.materialType)) return false
   if (String(item?.mediaType || '').toLowerCase() === 'link') return false

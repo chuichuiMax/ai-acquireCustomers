@@ -36,6 +36,7 @@
           <view class="card-title-row">
             <text class="card-dot" />
             <text class="card-title">{{ projectTitleDisplay(card) }}</text>
+            <text v-if="card.cityShowroom" class="city-showroom-tag">城市实景样板间</text>
             <text v-if="card.viewable" class="viewable-tag">可带看</text>
           </view>
           <view class="divider" />
@@ -362,6 +363,19 @@ export default {
   font-weight: 600;
   color: #222;
   line-height: 1.45;
+}
+.city-showroom-tag {
+  flex-shrink: 0;
+  height: 28px;
+  padding: 0 10px;
+  line-height: 28px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1677ff;
+  background: #fff;
+  border: 1px solid #91caff;
+  border-radius: 4px;
+  box-sizing: border-box;
 }
 .viewable-tag {
   flex-shrink: 0;

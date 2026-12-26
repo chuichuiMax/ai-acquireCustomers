@@ -354,7 +354,10 @@ import {
   isUnitGalleryCadItem,
   officeKindFromFileName,
   unitGalleryUploadAllowedMediaKinds,
-  unitGalleryUploadFieldHint
+  unitGalleryUploadFieldHint,
+  unitGalleryUploadSizeHint,
+  unitGalleryUploadFileWithinSizeLimit,
+  unitGalleryUploadTooLargeMessage
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import {
   buildEncyclopediaH5Link,
@@ -470,8 +473,12 @@ export default {
       return unitGalleryIsRoamingMaterial(this.uploadMaterialType)
     },
     uploadFieldHint() {
-      const hint = unitGalleryUploadFieldHint(this.uploadMaterialType)
-      return hint ? `（${hint}）` : ''
+      const typeHint = unitGalleryUploadFieldHint(this.uploadMaterialType)
+      const sizeHint = unitGalleryUploadSizeHint(this.uploadMaterialType)
+      const parts = []
+      if (typeHint) parts.push(typeHint)
+      if (sizeHint) parts.push(sizeHint)
+      return parts.length ? `（${parts.join('；')}）` : ''
     },
     gallerySharePicked() {
       const selected = new Set(this.selectedIds)
@@ -964,11 +971,29 @@ export default {
     pickImageOrVideo(remain) {
       const appendTempFiles = (list) => {
         if (!list.length) return
-        const added = list.map((file) => ({
-          path: file.tempFilePath || file.path,
-          preview: file.thumbTempFilePath || file.tempFilePath || file.path,
-          kind: file.fileType === 'video' ? 'video' : 'image'
-        }))
+        const added = []
+        let skippedSize = false
+        for (const file of list) {
+          const slot = {
+            path: file.tempFilePath || file.path,
+            preview: file.thumbTempFilePath || file.tempFilePath || file.path,
+            kind: file.fileType === 'video' ? 'video' : 'image',
+            size: file.size
+          }
+          if (!unitGalleryUploadFileWithinSizeLimit(slot)) {
+            skippedSize = true
+            continue
+          }
+          added.push(slot)
+        }
+        if (skippedSize) {
+          const hint = unitGalleryUploadSizeHint(this.uploadMaterialType)
+          uni.showToast({
+            title: hint ? `部分文件超过大小限制（${hint}）` : unitGalleryUploadTooLargeMessage('video'),
+            icon: 'none'
+          })
+        }
+        if (!added.length) return
         this.uploadSlots = [...this.uploadSlots, ...added].slice(0, this.maxUploadFiles)
       }
       const failChooseMedia = (err) => {
@@ -1064,12 +1089,26 @@ export default {
         if (cadOnly && kind !== 'cad') continue
         if (pdfOnly && kind !== 'pdf') continue
         if (!allowed.has(kind)) continue
-        added.push({
+        const slot = {
           path: file.path,
           preview: '',
           kind,
-          name: file.name
-        })
+          name: file.name,
+          size: file.size
+        }
+        if (!unitGalleryUploadFileWithinSizeLimit(slot)) continue
+        added.push(slot)
+      }
+      const hadFiles = list.some((file) => {
+        const kind = this.officeKindFromName(file.name)
+        if (!kind) return false
+        if (cadOnly && kind !== 'cad') return false
+        if (pdfOnly && kind !== 'pdf') return false
+        return allowed.has(kind)
+      })
+      if (hadFiles && !added.length && list.length) {
+        uni.showToast({ title: unitGalleryUploadTooLargeMessage('pdf'), icon: 'none' })
+        return
       }
       if (!added.length) {
         const hint = unitGalleryUploadFieldHint(this.uploadMaterialType)
@@ -1154,6 +1193,11 @@ export default {
       }
       if (unitGalleryMaterialNeedsSpace(this.uploadMaterialType) && !this.uploadSpace) {
         uni.showToast({ title: '请选择空间', icon: 'none' })
+        return
+      }
+      const tooBig = paths.find((slot) => !unitGalleryUploadFileWithinSizeLimit(slot))
+      if (tooBig) {
+        uni.showToast({ title: unitGalleryUploadTooLargeMessage(tooBig.kind), icon: 'none' })
         return
       }
       if (this.uploading) return

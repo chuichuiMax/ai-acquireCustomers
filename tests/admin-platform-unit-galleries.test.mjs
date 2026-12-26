@@ -6,6 +6,9 @@ import {
   unitGalleryItemIsShareable,
   unitGalleryUploadAllowedMediaKinds,
   unitGalleryUploadFieldHint,
+  UNIT_GALLERY_VIDEO_MAX_BYTES,
+  unitGalleryUploadFileWithinSizeLimit,
+  unitGalleryUploadTooLargeMessage,
   buildUnitGalleryShareTitle,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
@@ -181,6 +184,19 @@ test('unit gallery upload rules by material tab', () => {
   assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('效果图')], ['image', 'video'])
   assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('平面图')], ['image', 'video', 'pdf', 'cad'])
   assert.equal(unitGalleryUploadFieldHint('平面图'), '图片 / 视频 / CAD / PDF')
+  assert.equal(UNIT_GALLERY_VIDEO_MAX_BYTES, 200 * 1024 * 1024)
+  assert.equal(
+    unitGalleryUploadTooLargeMessage('video'),
+    '视频大小不能超过 200MB'
+  )
+  assert.equal(
+    unitGalleryUploadFileWithinSizeLimit({ kind: 'video', size: UNIT_GALLERY_VIDEO_MAX_BYTES }),
+    true
+  )
+  assert.equal(
+    unitGalleryUploadFileWithinSizeLimit({ kind: 'video', size: UNIT_GALLERY_VIDEO_MAX_BYTES + 1 }),
+    false
+  )
   assert.equal(unitGalleryItemIsShareable({ materialType: '平面图', mediaType: 'pdf' }), false)
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯图', mediaType: 'video' }), true)
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯漫游', mediaType: 'link' }), false)
