@@ -4,7 +4,7 @@
     <view v-else-if="error" class="state">{{ error }}</view>
     <template v-else>
       <scroll-view scroll-y class="scroll" :show-scrollbar="false">
-        <view v-if="textBlocks.length" class="article">
+        <view v-if="textBlocks.length && !isPlanMaterialShare" class="article">
           <block v-for="(block, bi) in textBlocks" :key="bi">
             <text class="block" :class="block.type">{{ block.text }}</text>
           </block>
@@ -13,16 +13,15 @@
           <text>暂无分享内容</text>
           <text class="empty-hint">请分享人重新勾选百科图片或章节后再分享</text>
         </view>
-        <view v-else-if="sheets.length && !showShareMedia" class="state empty-body">
-          <text>图片无法展示</text>
-          <text class="empty-hint">链接可能已失效，请让分享人重新生成分享</text>
-        </view>
-        <view v-else-if="sheetOnlyLayout" class="sheet-share">
+        <view v-else-if="sheetOnlyLayout || isPlanMaterialShare" class="sheet-share">
           <view class="sheet-head">
-            <text v-if="textBlocks.length" class="sheet-brand">鸿扬百科</text>
+            <text v-if="isPlanMaterialShare && planShareProductTypeLabel" class="sheet-type-pill">{{ planShareProductTypeLabel }}</text>
+            <text v-else-if="isPlanMaterialShare" class="sheet-type-pill">前期产品</text>
+            <text v-else-if="textBlocks.length" class="sheet-brand">鸿扬百科</text>
             <text v-else-if="sheetProductTypeLabel" class="sheet-type-pill">{{ sheetProductTypeLabel }}</text>
             <text class="sheet-title">{{ sheetHeadTitle }}</text>
-            <text v-if="sheetHeadMeta" class="sheet-head-meta">{{ sheetHeadMeta }}</text>
+            <text v-if="planShareEstateMeta" class="sheet-head-meta">{{ planShareEstateMeta }}</text>
+            <text v-else-if="sheetHeadMeta" class="sheet-head-meta">{{ sheetHeadMeta }}</text>
           </view>
           <view
             v-for="(row, index) in shareSheetRows"
@@ -54,11 +53,35 @@
               <text class="sheet-doc-name">{{ row.title || '文档' }}</text>
               <text class="sheet-doc-action">点击查看</text>
             </view>
+            <view
+              v-else-if="row.kind === 'link' && row.displayUrl && isPublicSitePath(row.rawUrl)"
+              class="sheet-doc"
+              @click="openSheetDocument(row)"
+            >
+              <image class="sheet-doc-icon" :src="documentIcon('word')" mode="aspectFit" />
+              <text class="sheet-doc-name">{{ row.title || '产品文档' }}</text>
+              <text class="sheet-doc-action">点击查看</text>
+            </view>
             <view v-else-if="row.kind === 'link' && row.rawUrl" class="sheet-link" @click="openExternalLink(row.rawUrl)">
               <text>{{ row.title || row.rawUrl }}</text>
             </view>
             <text v-if="row.title" class="sheet-caption">{{ row.title }}</text>
           </view>
+          <view v-if="isPlanMaterialShare && !sheets.length" class="state empty-body plan-empty-sheets">
+            <text>图片无法展示</text>
+            <text class="empty-hint">分享里未带上文件，请重新勾选并生成分享链接</text>
+          </view>
+          <view
+            v-else-if="sheets.length && !showShareMedia"
+            class="state empty-body plan-empty-sheets"
+          >
+            <text>图片无法展示</text>
+            <text class="empty-hint">链接可能已失效，请让分享人重新生成分享</text>
+          </view>
+        </view>
+        <view v-else-if="sheets.length && !showShareMedia" class="state empty-body">
+          <text>图片无法展示</text>
+          <text class="empty-hint">链接可能已失效，请让分享人重新生成分享</text>
         </view>
         <case-share-content
           v-else-if="showImageContent"
@@ -71,15 +94,49 @@
           image-error-text="图片加载失败"
           @preview="previewImage"
         />
-        <view class="footer-spacer" />
+        <view :class="bottomDockSpacerClass" />
       </scroll-view>
-      <view v-if="showAdvisorCard" class="share-footer">
+      <view v-if="showBookingEntry" class="share-bottom-dock">
+        <estate-share-advisor-card
+          v-if="showAdvisorCard"
+          dock
+          :advisor="advisor"
+          @call="callAdvisor"
+        />
+        <button class="booking-cta" @click="openMaterialShareBooking">预约免费参观工地</button>
+      </view>
+      <view v-else-if="showAdvisorCard" class="share-footer">
         <estate-share-advisor-card :advisor="advisor" @call="callAdvisor" />
       </view>
       <view v-if="isDraftPreview" class="foot-bar">
         <button class="foot-btn primary" @click="goBack">{{ backLabel }}</button>
       </view>
     </template>
+    <view v-if="bookingVisible" class="booking-mask" @click="closeMaterialShareBooking">
+      <view class="booking-sheet" role="dialog" aria-label="预约免费参观工地" @click.stop>
+        <view class="booking-heading">
+          <view><text class="booking-title">预约免费参观工地</text><text class="booking-subtitle">授权联系电话，我们为您安排参观</text></view>
+          <button class="booking-close" :disabled="bookingSubmitting" aria-label="关闭预约" @click="closeMaterialShareBooking">×</button>
+        </view>
+        <view class="booking-consent">
+          <button class="booking-consent-toggle" role="checkbox" :aria-checked="bookingConsent ? 'true' : 'false'"
+            aria-label="同意预约信息使用说明" :disabled="bookingSubmitting" @click="toggleMaterialShareBookingConsent">
+            <view class="booking-consent-circle" :class="{ checked: bookingConsent }"><text v-if="bookingConsent">✓</text></view>
+          </button>
+          <view class="booking-consent-text">
+            <text>手机号仅用于工作人员联系安排本次参观。请阅读</text>
+            <text class="booking-privacy" @click.stop="openMaterialShareBookingPrivacy">《隐私保护指引》</text>
+            <text>，确认后点击下方按钮同意并授权。</text>
+          </view>
+        </view>
+        <text v-if="bookingError" class="booking-error">{{ bookingError }}</text>
+        <button v-if="!bookingSession" class="booking-cta" :loading="bookingSessionLoading"
+          :disabled="bookingSessionLoading" @click="prepareMaterialShareBookingSession">{{ bookingSessionLoading ? '正在准备预约…' : '重试准备预约' }}</button>
+        <button v-else class="booking-cta" :open-type="materialShareBookingReady ? 'getPhoneNumber|agreePrivacyAuthorization' : ''" :disabled="!materialShareBookingReady" :loading="bookingSubmitting"
+          @click="beginMaterialShareBookingPhone" @getphonenumber="submitMaterialShareBooking">{{ bookingSubmitting ? '正在提交…' : '同意并授权手机号预约' }}</button>
+        <text class="booking-footnote">提交成功后，工作人员将电话联系您确认参观安排</text>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -109,6 +166,26 @@ import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
 import { openCaseSystemPage } from '../../utils/share-entry.mjs'
 import { mpMeApi } from '../../apis/mp'
 import { buildEncyclopediaMpSharePath } from '../../utils/encyclopedia-share.mjs'
+import {
+  isPlanMaterialSharePayload,
+  isUnitGalleryMaterialSharePayload,
+  parsePlanShareContextFromParts
+} from '../../utils/plan-share-context.mjs'
+import {
+  createMaterialShareBookingMethods,
+  materialShareBookingReadyComputed,
+  materialShareBookingState
+} from '../../utils/material-share-booking.mjs'
+
+function decodeOption(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return ''
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
 
 function flattenTextParts(parts) {
   const blocks = []
@@ -138,6 +215,10 @@ function pushTextItem(blocks, item) {
   if (content) blocks.push({ type: 'p', text: content })
 }
 
+const bookingTokenGetter = function bookingTokenGetter() {
+  return this.shareToken
+}
+
 export default {
   components: { CaseShareContent, EstateShareAdvisorCard },
   data() {
@@ -149,12 +230,19 @@ export default {
       sheets: [],
       advisor: { name: '', role: '家装顾问', branch: '', phone: '' },
       shareId: '',
+      shareToken: '',
       fromCatalog: false,
       isDraftPreview: false,
-      shareCardCoverUrl: ''
+      shareCardCoverUrl: '',
+      isPlanMaterialShare: false,
+      isUnitGalleryMaterialShare: false,
+      planShareEstate: '',
+      planShareProductType: '',
+      ...materialShareBookingState()
     }
   },
   computed: {
+    ...materialShareBookingReadyComputed(bookingTokenGetter),
     coverUrl() {
       return encyclopediaShareCoverUrl(this.sheets, publicMediaUrl)
     },
@@ -168,12 +256,13 @@ export default {
       return !this.textBlocks.length && this.sheets.length > 0
     },
     showShareMedia() {
-      if (this.sheetOnlyLayout) {
+      const sheetLayout = this.sheetOnlyLayout || (this.isPlanMaterialShare && this.sheets.length > 0)
+      if (sheetLayout) {
         return this.shareSheetRows.some(
           (row) =>
-            row.kind === 'image' ||
-            row.kind === 'video' ||
-            row.kind === 'link' ||
+            (row.kind === 'image' && row.displayUrl) ||
+            (row.kind === 'video' && row.displayUrl) ||
+            (row.kind === 'link' && (row.displayUrl || this.isPublicSitePath(row.rawUrl))) ||
             (this.isDocumentSheet(row) && row.displayUrl)
         )
       }
@@ -185,8 +274,17 @@ export default {
     showAdvisorCard() {
       return Boolean(this.advisor.name || this.advisor.phone)
     },
+    showBookingEntry() {
+      return Boolean(
+        this.shareToken &&
+        !this.isDraftPreview &&
+        !this.loading &&
+        !this.error &&
+        this.hasShareBody
+      )
+    },
     hasShareBody() {
-      return this.textBlocks.length > 0 || this.sheets.length > 0
+      return this.textBlocks.length > 0 || this.sheets.length > 0 || this.isPlanMaterialShare
     },
     showImageContent() {
       return Boolean(this.coverUrl || this.galleryImages.length)
@@ -198,7 +296,22 @@ export default {
       if (this.textBlocks.length) return '鸿扬百科'
       return ''
     },
+    planShareProductTypeLabel() {
+      if (!this.isPlanMaterialShare) return ''
+      const label = String(this.planShareProductType || '').trim()
+      return label && label !== '前期产品' ? label : ''
+    },
+    planShareEstateMeta() {
+      if (!this.isPlanMaterialShare) return ''
+      const estate = String(this.planShareEstate || '').trim()
+      return estate && estate !== '—' ? `楼盘：${estate}` : ''
+    },
     sheetHeadTitle() {
+      if (this.isPlanMaterialShare) {
+        const estate = String(this.planShareEstate || '').trim()
+        if (estate && estate !== '—') return `${estate}前期产品`
+        return String(this.title || '').trim() || '前期产品'
+      }
       const raw = String(this.title || '').trim()
       if (!this.sheetOnlyLayout || !raw) return raw
       const sep = raw.includes('·') ? '·' : raw.includes(' • ') ? ' • ' : ''
@@ -212,7 +325,9 @@ export default {
       const sep = raw.includes('·') ? '·' : raw.includes(' • ') ? ' • ' : ''
       if (!sep) return ''
       const idx = raw.indexOf(sep)
-      return idx >= 0 ? raw.slice(idx + sep.length).trim() : ''
+      const label = idx >= 0 ? raw.slice(idx + sep.length).trim() : ''
+      if (label === '前期产品') return ''
+      return label
     },
     sheetHeadMeta() {
       if (!this.sheetOnlyLayout) return ''
@@ -220,6 +335,12 @@ export default {
       const branch = String(this.advisor.branch || '').trim()
       if (who && branch) return `分享人：${who} · ${branch}`
       if (who) return `分享人：${who}`
+      return ''
+    },
+    bottomDockSpacerClass() {
+      if (this.showBookingEntry && this.showAdvisorCard) return 'dock-spacer dock-spacer--advisor'
+      if (this.showBookingEntry) return 'dock-spacer'
+      if (this.showAdvisorCard) return 'footer-spacer'
       return ''
     }
   },
@@ -238,31 +359,57 @@ export default {
       return
     }
     this.shareId = shareId
+    this.shareToken = decodeOption(options && options.shareToken)
     await this.loadShare(shareId)
   },
   onShow() {
+    this.onMaterialShareBookingShow()
     // #ifdef MP-WEIXIN
     if (typeof uni.hideHomeButton === 'function') uni.hideHomeButton()
     // #endif
+  },
+  onUnload() {
+    this.onMaterialShareBookingUnload()
   },
   onShareAppMessage() {
     const imageUrl = estateWechatShareImageUrl(this.shareCardCoverUrl) || DEFAULT_CASE_SHARE_COVER
     return {
       title: this.title || '鸿扬百科',
       path: this.shareId
-        ? buildEncyclopediaMpSharePath(this.shareId)
+        ? buildEncyclopediaMpSharePath(this.shareId, this.shareToken)
         : '/subpages/mine/encyclopedia',
       imageUrl
     }
   },
   methods: {
+    ...createMaterialShareBookingMethods(bookingTokenGetter),
+    isPublicSitePath(url) {
+      return String(url || '').trim().startsWith('/public/')
+    },
     applyShareContent({ title, parts, sheets, sharer }) {
       this.title = title || '鸿扬百科'
-      this.textBlocks = flattenTextParts(parts)
+      let normalizedParts = Array.isArray(parts) ? parts : []
       this.sheets = Array.isArray(sheets) ? sheets : []
+      const planCtx = parsePlanShareContextFromParts(normalizedParts)
+      this.isPlanMaterialShare = isPlanMaterialSharePayload(normalizedParts, this.sheets)
+      this.isUnitGalleryMaterialShare = isUnitGalleryMaterialSharePayload(
+        normalizedParts,
+        this.sheets,
+        title
+      )
+      this.planShareEstate = planCtx.building
+      this.planShareProductType = planCtx.productType
+      if (this.isPlanMaterialShare) {
+        normalizedParts = []
+      }
+      this.textBlocks = flattenTextParts(normalizedParts)
       this.advisor = encyclopediaSharerToAdvisor(sharer || {})
       this.shareCardCoverUrl = encyclopediaShareCoverUrl(this.sheets, publicMediaUrl)
-      uni.setNavigationBarTitle({ title: this.title.replace(/\.[^.]+$/, '') || '鸿扬百科' })
+      const navTitle = String(this.title || '')
+        .replace(/\.[^.]+$/, '')
+        .trim()
+        .slice(0, 20)
+      uni.setNavigationBarTitle({ title: navTitle || '分享' })
     },
     async loadDraft() {
       try {
@@ -430,9 +577,49 @@ export default {
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
   background: #f5f5f5;
 }
+.share-bottom-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  background: #f5f5f5;
+  box-shadow: 0 -2px 12px rgba(0, 0, 0, 0.06);
+  box-sizing: border-box;
+}
 .footer-spacer {
   height: calc(168px + env(safe-area-inset-bottom));
 }
+.dock-spacer {
+  height: calc(88px + env(safe-area-inset-bottom));
+}
+.dock-spacer--advisor {
+  height: calc(220px + env(safe-area-inset-bottom));
+}
+.booking-cta { width: 100%; margin: 0; min-height: 52px; line-height: 52px; border-radius: 8px;
+  background: #e60012; color: #fff; font-size: 16px; font-weight: 600; }
+.booking-cta[disabled] { background: #e4d9da; color: #8b7e7e; }
+.booking-cta::after, .booking-close::after, .booking-consent-toggle::after { border: 0; }
+.booking-mask { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.46);
+  display: flex; align-items: flex-end; }
+.booking-sheet { width: 100%; box-sizing: border-box; padding: 24px 22px calc(24px + env(safe-area-inset-bottom));
+  max-height: 88vh; overflow-y: auto; background: #fff; border-radius: 20px 20px 0 0; }
+.booking-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.booking-title { display: block; color: #202020; font-size: 20px; font-weight: 600; }
+.booking-subtitle { display: block; margin-top: 8px; color: #837c7c; font-size: 13px; }
+.booking-close { padding: 0; margin: -6px -4px 0 0; width: 36px; height: 36px; line-height: 34px;
+  background: transparent; font-size: 28px; color: #898080; flex-shrink: 0; }
+.booking-consent { display: flex; align-items: flex-start; font-size: 12px; line-height: 1.8; color: #817777; margin: 24px 0 18px; }
+.booking-consent-toggle { display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  width: 36px; height: 36px; padding: 0; margin: -7px 0 -7px -8px; background: transparent; }
+.booking-consent-circle { display: flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 18px; height: 18px; border: 1px solid #b7adad; border-radius: 50%; color: #fff; font-size: 12px; line-height: 1; }
+.booking-consent-circle.checked { border-color: #e60012; background: #e60012; }
+.booking-consent-text { flex: 1; min-width: 0; }
+.booking-privacy { color: #b62626; }
+.booking-error { display: block; color: #c32b2b; margin-bottom: 14px; font-size: 13px; line-height: 1.5; }
+.booking-footnote { display: block; text-align: center; font-size: 11px; color: #9c9191; margin-top: 14px; }
 .foot-bar {
   position: fixed;
   left: 0;

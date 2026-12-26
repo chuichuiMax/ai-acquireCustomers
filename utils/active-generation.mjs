@@ -19,6 +19,7 @@ export const WORKSPACE_STAY_ROUTES = new Set([
   'subpages/buildings/unit-folder',
   'subpages/buildings/construction-info',
   'subpages/buildings/designer-profile',
+  'subpages/buildings/designer-case',
   'subpages/buildings/pm-qualification',
   'subpages/buildings/estate-h5-share',
   'subpages/mine/encyclopedia',

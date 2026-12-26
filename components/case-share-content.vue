@@ -98,8 +98,9 @@ export default {
     },
     metaItems() {
       const labels = this.fieldLabels || {}
-      return [
+      const rows = [
         { label: labels.building || '楼盘', value: this.caseInfo.building, className: 'project-building' },
+        { label: labels.layout || '户型', value: this.caseInfo.layout, className: 'project-layout' },
         {
           label: labels.area || '面积',
           value: formatArea(this.caseInfo.area),
@@ -112,7 +113,8 @@ export default {
           className: 'project-style',
           wide: !this.caseInfo.sharerName
         }
-      ].filter((item) => Boolean(item.value))
+      ]
+      return rows.filter((item) => Boolean(item.value))
     }
   },
   methods: {

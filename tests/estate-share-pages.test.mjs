@@ -17,4 +17,8 @@ test('designer and pm share via estate-public-share visitor page, not internal p
   assert.match(pm, /onShareAppMessage/)
   assert.match(visitor, /case-share-content/)
   assert.match(visitor, /buildDesignerMpPublicSharePath|buildPmQualificationMpPublicSharePath/)
+  assert.match(visitor, /预约免费参观工地/)
+  assert.match(visitor, /openDesignerCaseDetail/)
+  assert.match(visitor, /storeDesignerShareCases/)
+  assert.match(visitor, /mpVisitorApi\.submitBooking/)
 })

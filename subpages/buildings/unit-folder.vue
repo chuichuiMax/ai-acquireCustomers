@@ -33,6 +33,10 @@
         </view>
       </scroll-view>
 
+      <view v-if="hiddenSelectedCount" class="share-selection-hint">
+        另有 {{ hiddenSelectedCount }} 项已选（其它页签或方案），点「分享」会一并带上
+      </view>
+
       <block v-if="schemeGroups.length">
         <view v-for="group in schemeGroups" :key="group.scheme" class="scheme-section">
           <view v-if="showSchemeGroupTitles" class="scheme-bar">
@@ -118,7 +122,7 @@
           + 上传
         </view>
         <view class="btn btn-outline" :class="{ disabled: sharing }" @click="openGalleryShare">
-          {{ sharing ? '准备中…' : '分享' }}
+          {{ shareButtonLabel }}
         </view>
       </view>
     </view>
@@ -329,6 +333,7 @@ import {
   unitGalleryIsRoamingMaterial,
   normalizeUnitGalleryLinkUrl,
   unitGalleryImageDisplayUrl,
+  unitGalleryImageOriginalUrl,
   unitGalleryImagesForFolder,
   unitGalleryLinksForFolder,
   loadUnitGalleryLinks,
@@ -347,19 +352,27 @@ import {
   unitImageFileLabel,
   unitImageSpaceTag,
   isUnitGalleryCadItem,
-  officeKindFromFileName
+  officeKindFromFileName,
+  unitGalleryUploadAllowedMediaKinds,
+  unitGalleryUploadFieldHint
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import {
   buildEncyclopediaH5Link,
   buildEncyclopediaMpSharePath,
-  extractShareId
+  extractShareId,
+  sharerFromMe
 } from '../../utils/encyclopedia-share.mjs'
+import { ensureEncyclopediaMaterialBookingToken } from '../../utils/estate-person-share-token.mjs'
 import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
 import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
 import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
 import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
 import { publicMediaUrl } from '../../utils/request'
 import { DECORATION_GALLERY_STYLES } from '../../utils/decoration-gallery-styles.mjs'
+import {
+  readUnitGalleryShareSelection,
+  writeUnitGalleryShareSelection
+} from '../../utils/unit-gallery-share-selection.mjs'
 
 /** 微信小程序 iOS：ActionSheet 关闭后立即调相册 API 常会无响应，需延后执行 */
 function runAfterActionSheet(callback) {
@@ -436,6 +449,10 @@ export default {
     visibleImages() {
       return this.schemeGroups.flatMap((group) => group.items)
     },
+    hiddenSelectedCount() {
+      const visible = new Set(this.visibleImages.map((row) => row.id))
+      return this.selectedIds.filter((id) => !visible.has(id)).length
+    },
     schemeFilterOptions() {
       return [UNIT_GALLERY_SCHEME_ALL, ...unitGallerySchemesWithTabItems(this.images, this.activeTab)]
     },
@@ -453,11 +470,8 @@ export default {
       return unitGalleryIsRoamingMaterial(this.uploadMaterialType)
     },
     uploadFieldHint() {
-      const t = this.uploadMaterialType
-      if (t === '毛坯图') return '（图片 / 视频）'
-      if (t === '效果图') return '支持 PDF / PPT / Word 等文件'
-      if (t === '平面图') return '支持 CAD 文件'
-      return ''
+      const hint = unitGalleryUploadFieldHint(this.uploadMaterialType)
+      return hint ? `（${hint}）` : ''
     },
     gallerySharePicked() {
       const selected = new Set(this.selectedIds)
@@ -465,6 +479,11 @@ export default {
     },
     gallerySharePreviewTitle() {
       return buildUnitGalleryShareTitle(this.building || {}, this.folder || {}, this.gallerySharePicked)
+    },
+    shareButtonLabel() {
+      if (this.sharing) return '准备中…'
+      const n = this.selectedIds.length
+      return n ? `分享（${n}）` : '分享'
     },
     galleryShareMetaLine() {
       const picked = this.gallerySharePicked
@@ -475,7 +494,16 @@ export default {
         const at = String(row.uploadedAt || '—').trim() || '—'
         return `上传人：${who} · ${at}`
       }
-      return `已选 ${picked.length} 项 · 链接在浏览器打开即可查看`
+      return `已选 ${picked.length} 项 · 可切换页签或方案继续勾选`
+    }
+  },
+  watch: {
+    selectedIds: {
+      handler(ids) {
+        const fid = this.folder && this.folder.id
+        if (fid != null) writeUnitGalleryShareSelection(fid, ids)
+      },
+      deep: true
     }
   },
   async onLoad(options) {
@@ -503,6 +531,9 @@ export default {
       if (folder) folderId = String(folder.id)
     }
     this.folder = findUnitGalleryFolder(folderId)
+    if (folderId) {
+      this.selectedIds = readUnitGalleryShareSelection(folderId)
+    }
     this.folderLoading = false
     try {
       const me = await mpMeApi.get()
@@ -536,7 +567,7 @@ export default {
       ) || DEFAULT_CASE_SHARE_COVER
     const wechatPayload = (shareId) => ({
       title,
-      path: buildEncyclopediaMpSharePath(shareId),
+      path: buildEncyclopediaMpSharePath(shareId, this._galleryBookingToken),
       imageUrl
     })
     if (this._galleryShareId) return wechatPayload(this._galleryShareId)
@@ -590,8 +621,8 @@ export default {
       }
       this.images = unitGalleryImagesForFolder(this.folder.id)
       this.ensureActiveSchemeValid()
-      const visible = new Set(this.visibleImages.map((row) => row.id))
-      this.selectedIds = this.selectedIds.filter((id) => visible.has(id))
+      const known = new Set(this.images.map((row) => row.id))
+      this.selectedIds = this.selectedIds.filter((id) => known.has(id))
     },
     async reloadLinks() {
       if (!this.folder) return
@@ -612,7 +643,6 @@ export default {
     },
     switchTab(tab) {
       this.activeTab = tab
-      this.selectedIds = []
       this.ensureActiveSchemeValid()
     },
     fileLabel(item) {
@@ -626,7 +656,7 @@ export default {
       return Boolean(this.spaceTag(item))
     },
     imageSrc(item) {
-      return unitGalleryImageDisplayUrl(item && item.url)
+      return unitGalleryImageDisplayUrl(item && item.url, BASE_URL)
     },
     isRoamingItem(item) {
       return unitGalleryIsRoamingMaterial(item && item.materialType)
@@ -701,7 +731,8 @@ export default {
         this.openGalleryDocument(src, unitGalleryOpenDocumentFileType(item))
         return
       }
-      uni.previewImage({ urls: [src], current: src })
+      const full = unitGalleryImageOriginalUrl(item && item.url, BASE_URL) || src
+      uni.previewImage({ urls: [full], current: full })
     },
     openCadFile(url, item) {
       const name = (item && (item.name || this.fileLabel(item))) || 'CAD'
@@ -856,7 +887,6 @@ export default {
       const next = normalizeUnitGalleryViewScheme(scheme)
       if (next === this.activeScheme) return
       this.activeScheme = next
-      this.selectedIds = []
     },
     pickScheme(scheme) {
       if (this.schemePickerTarget === 'upload') {
@@ -912,29 +942,24 @@ export default {
       if (remain <= 0) return
       if (this.modalIsRoaming) return
       const type = this.uploadMaterialType
-      const itemList =
-        type === '平面图'
-          ? ['照片', 'CAD 图纸（dwg/dxf）', 'PDF / Office']
-          : type === '毛坯图'
-            ? ['图片或视频', 'PDF / Word / Excel / PPT / CAD']
-            : ['图片或视频', 'PDF / Word / Excel / PPT']
-      uni.showActionSheet({
-        itemList,
-        success: (sheet) => {
-          runAfterActionSheet(() => {
-            if (type === '平面图') {
+      if (type === '毛坯图' || type === '效果图') {
+        this.pickImageOrVideo(remain)
+        return
+      }
+      if (type === '平面图') {
+        uni.showActionSheet({
+          itemList: ['照片或视频', 'CAD 图纸（dwg/dxf）', 'PDF'],
+          success: (sheet) => {
+            runAfterActionSheet(() => {
               if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
               else if (sheet.tapIndex === 1) this.pickCadFiles(remain)
-              else if (sheet.tapIndex === 2) this.pickOfficeFiles(remain)
-              return
-            }
-            if (sheet.tapIndex === 0) this.pickImageOrVideo(remain)
-            else if (sheet.tapIndex === 1) {
-              this.pickOfficeFiles(remain, { includeCad: type === '毛坯图' })
-            }
-          })
-        }
-      })
+              else if (sheet.tapIndex === 2) this.pickPdfFiles(remain)
+            })
+          }
+        })
+        return
+      }
+      this.pickImageOrVideo(remain)
     },
     pickImageOrVideo(remain) {
       const appendTempFiles = (list) => {
@@ -1013,32 +1038,32 @@ export default {
         this
       )
     },
-    pickOfficeFiles(remain, { includeCad = false } = {}) {
+    pickPdfFiles(remain) {
       if (typeof uni.chooseMessageFile !== 'function') {
-        uni.showToast({ title: '当前环境不支持选文档', icon: 'none' })
+        uni.showToast({ title: '当前环境不支持选文件', icon: 'none' })
         return
       }
-      const extension = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx']
-      if (includeCad) extension.push('dwg', 'dxf')
       openCaseSystemPage(
         'chooseMessageFile',
         {
           count: remain,
           type: 'file',
-          extension,
-          success: (res) => this.mergePickedOfficeFiles(res.tempFiles || [], { includeCad })
+          extension: ['pdf'],
+          success: (res) => this.mergePickedOfficeFiles(res.tempFiles || [], { pdfOnly: true })
         },
         this
       )
     },
-    mergePickedOfficeFiles(list, { cadOnly = false, includeCad = false } = {}) {
+    mergePickedOfficeFiles(list, { cadOnly = false, pdfOnly = false } = {}) {
       if (!list.length) return
+      const allowed = unitGalleryUploadAllowedMediaKinds(this.uploadMaterialType)
       const added = []
       for (const file of list) {
         const kind = this.officeKindFromName(file.name)
         if (!kind) continue
         if (cadOnly && kind !== 'cad') continue
-        if (!cadOnly && kind === 'cad' && !includeCad) continue
+        if (pdfOnly && kind !== 'pdf') continue
+        if (!allowed.has(kind)) continue
         added.push({
           path: file.path,
           preview: '',
@@ -1047,11 +1072,14 @@ export default {
         })
       }
       if (!added.length) {
+        const hint = unitGalleryUploadFieldHint(this.uploadMaterialType)
         const msg = cadOnly
           ? '请选择 dwg 或 dxf 文件'
-          : includeCad
-            ? '支持 PDF/Word/Excel/PPT/CAD'
-            : '仅支持 PDF/Word/Excel/PPT'
+          : pdfOnly
+            ? '请选择 PDF 文件'
+            : hint
+              ? `当前类型仅支持：${hint}`
+              : '文件类型不支持'
         uni.showToast({ title: msg, icon: 'none' })
         return
       }
@@ -1114,7 +1142,14 @@ export default {
       }
       const paths = this.uploadSlots
       if (!paths.length) {
-        uni.showToast({ title: '请上传图片、视频或文档', icon: 'none' })
+        uni.showToast({ title: '请选择要上传的文件', icon: 'none' })
+        return
+      }
+      const allowed = unitGalleryUploadAllowedMediaKinds(this.uploadMaterialType)
+      const invalid = paths.some((slot) => !allowed.has(String(slot.kind || 'image').toLowerCase()))
+      if (invalid) {
+        const hint = unitGalleryUploadFieldHint(this.uploadMaterialType)
+        uni.showToast({ title: hint ? `当前类型仅支持：${hint}` : '文件类型不支持', icon: 'none' })
         return
       }
       if (unitGalleryMaterialNeedsSpace(this.uploadMaterialType) && !this.uploadSpace) {
@@ -1194,6 +1229,8 @@ export default {
       this._gallerySharePayloadKey = ''
       this._galleryShareTitle = ''
       this._galleryShareSheets = []
+      this._galleryBookingToken = ''
+      this._galleryBookingKey = ''
     },
     validateGalleryShareSelection() {
       const picked = this.gallerySharePicked
@@ -1204,7 +1241,7 @@ export default {
       const payload = this.buildGallerySharePayload()
       if (!payload.sheets.length) {
         uni.showToast({
-          title: '所选素材不是可分享的公有地址，请重新上传或先在 PC 上传',
+          title: '分享链接仅支持图片与视频，请勾选对应素材或确认已上传至公有存储',
           icon: 'none',
           duration: 3000
         })
@@ -1242,8 +1279,27 @@ export default {
       try {
         const saved = await mpEncyclopediaApi.createShare(payload)
         const shareId = extractShareId(saved)
-        const link = buildEncyclopediaH5Link(BASE_URL, shareId)
-        if (!link || !shareId) throw new Error('分享创建失败')
+        if (!shareId) throw new Error('分享创建失败')
+        let sharer = { name: '', phone: '' }
+        try {
+          sharer = sharerFromMe(await mpMeApi.get({ silentAuth: true }))
+        } catch {
+          /* ignore */
+        }
+        const bookingToken = await ensureEncyclopediaMaterialBookingToken(
+          this,
+          {
+            kind: 'unit_gallery',
+            title: payload.title,
+            encyclopediaShareId: shareId,
+            sharer
+          },
+          'gallery'
+        )
+        if (!bookingToken) throw new Error('预约分享标识生成失败')
+        this._galleryBookingToken = bookingToken
+        const link = buildEncyclopediaH5Link(BASE_URL, shareId, bookingToken)
+        if (!link) throw new Error('分享创建失败')
         this._galleryShareId = shareId
         this._galleryShareLink = link
         this._gallerySharePayloadKey = payloadKey
@@ -1446,6 +1502,15 @@ export default {
   color: #666;
   background: #f0f0f0;
   border: 1px solid transparent;
+}
+.share-selection-hint {
+  margin: 0 16px 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #8c6b4a;
+  background: #fff8f0;
+  border-radius: 8px;
 }
 .scheme-filter-chip.active {
   color: #c42b2b;

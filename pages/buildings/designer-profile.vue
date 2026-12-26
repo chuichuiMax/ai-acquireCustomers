@@ -49,7 +49,7 @@
             v-for="(item, index) in cases"
             :key="index"
             class="case-card"
-            @click="openCase(item)"
+            @click="openCase(item, index)"
           >
             <image
               v-if="caseThumb(item)"
@@ -77,6 +77,7 @@ import {
   designerExperienceText,
   designerStyleTags
 } from '../../utils/estate-construction.mjs'
+import { openDesignerCaseDetail, storeDesignerShareCases } from '../../utils/designer-case-view.mjs'
 
 function remoteAsset(path) {
   if (!path) return ''
@@ -137,6 +138,7 @@ export default {
         })
         this.profile = data?.designer || null
         if (!this.profile) this.error = '暂无设计师资料'
+        else storeDesignerShareCases(this.profile.cases)
       } catch (err) {
         this.profile = null
         this.error = (err && err.message) || errorMessage(err) || '加载失败'
@@ -147,14 +149,16 @@ export default {
     caseThumb(item) {
       return remoteAsset(item?.thumb || item?.image)
     },
-    openCase(item) {
+    openCase(item, index) {
+      if (openDesignerCaseDetail(item, index)) return
       const url = item?.url || (this.profile && this.profile.url)
-      if (!url) return
+      if (!url) {
+        uni.showToast({ title: '暂无案例详情', icon: 'none' })
+        return
+      }
       uni.setClipboardData({
         data: url,
-        success: () => {
-          uni.showToast({ title: '案例链接已复制', icon: 'none' })
-        }
+        success: () => uni.showToast({ title: '案例链接已复制', icon: 'none' })
       })
     },
   }

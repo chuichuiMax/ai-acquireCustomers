@@ -234,13 +234,6 @@
                 <image class="plan-doc-icon" :src="planDocIconSrc(plan)" mode="aspectFit" />
                 <text class="plan-doc-kind">{{ planDocKindLabel(plan) }}</text>
               </view>
-              <view
-                class="plan-check"
-                :class="{ on: isPlanSelected(plan.id) }"
-                @click.stop="togglePlanSelect(plan.id)"
-              >
-                <text v-if="isPlanSelected(plan.id)" class="plan-check-mark">✓</text>
-              </view>
             </view>
             <text class="plan-photo-name">{{ planFileDisplayName(plan) }}</text>
             <text class="plan-photo-meta">上传时间：{{ planUploadDateDisplay(plan) }}</text>
@@ -284,37 +277,7 @@
     >新增</view>
 
     <view v-if="activeTab === earlyStageProductTab" class="plan-bottom-bar">
-      <view class="plan-add-btn" @click="openPlanCreate">+ 新增前期产品</view>
-      <view class="plan-share-btn" @click="openPlanShare">分享</view>
-    </view>
-
-    <view v-if="planShareOpen" class="plan-share-mask" @click="closePlanShare">
-      <view class="plan-share-sheet" @click.stop>
-        <text class="plan-share-title">分享产品方案</text>
-        <text class="plan-share-file">{{ shareablePlan && shareablePlan.fileName }}</text>
-        <text class="plan-share-meta">{{ planShareMeta }}</text>
-        <view class="plan-share-channels">
-          <button class="plan-share-channel" open-type="share" @click="preparePlanShare">
-            <view class="plan-share-icon plan-share-icon--wechat">
-              <image src="/static/share-icons/wechat.png" mode="aspectFit" class="plan-share-img" />
-            </view>
-            <text>微信好友</text>
-          </button>
-          <button class="plan-share-channel" @click="sharePlanMoments">
-            <view class="plan-share-icon plan-share-icon--moments">☆</view>
-            <text>朋友圈</text>
-          </button>
-          <button class="plan-share-channel" @click="copyPlanLink">
-            <view class="plan-share-icon plan-share-icon--link">⧉</view>
-            <text>复制链接</text>
-          </button>
-        </view>
-        <view class="plan-share-extra" @click="copyPlanH5Demo">
-          <view class="plan-share-extra-icon">🔗</view>
-          <text>生成 H5 分享页（可演示）</text>
-        </view>
-        <button class="plan-share-cancel" @click="closePlanShare">取消</button>
-      </view>
+      <view class="plan-add-btn full" @click="openPlanCreate">+ 新增前期产品</view>
     </view>
   </view>
   <view v-else class="empty">未找到该楼盘</view>
@@ -326,6 +289,7 @@ import {
   buildingListSaleStatus,
   buildingProfile,
   resolveAdminPublicAsset,
+  unitImagePreviewSrc,
   unitFilterCounts,
   unitImageSrc,
   unitBedroomLabel,
@@ -338,8 +302,10 @@ import {
   photoAlbumFromBuilding
 } from '../../utils/building-photo-album.mjs'
 import { BASE_URL } from '../../config'
+import { estateImageOriginalUrl, estateImageThumbUrl } from '../../utils/estate-public-image.mjs'
 import {
   buildingNewsImageDisplayUrl,
+  buildingNewsImageOriginalUrl,
   isPersistedNewsVideoUrl,
   newsAuthorInitial,
   newsMediaThumbSrc
@@ -664,7 +630,9 @@ export default {
     planUploadDateDisplay,
     planThumbSrc(plan) {
       const file = planFileEntries(plan)[0]
-      return resolveAdminPublicAsset(file && file.url, BASE_URL)
+      const url = file && file.url
+      if (!url) return ''
+      return planIsImage(plan) ? estateImageThumbUrl(url, 360, BASE_URL) : resolveAdminPublicAsset(url, BASE_URL)
     },
     planDocIconSrc(plan) {
       return unitGalleryDocumentIconSrc(planMediaKind(plan))
@@ -680,11 +648,12 @@ export default {
         uni.showToast({ title: '这条方案没有文件', icon: 'none' })
         return
       }
-      const full = /^https?:\/\//.test(url) ? url : `${String(BASE_URL).replace(/\/$/, '')}${url.startsWith('/') ? url : `/${url}`}`
       if (planIsImage(plan)) {
+        const full = estateImageOriginalUrl(url, BASE_URL)
         uni.previewImage({ urls: [full], current: full })
         return
       }
+      const full = resolveAdminPublicAsset(url, BASE_URL)
       uni.downloadFile({
         url: full,
         success: (res) => {
@@ -763,7 +732,7 @@ export default {
       })
     },
     albumImageSrc(item) {
-      return resolveAdminPublicAsset(item && item.image, BASE_URL)
+      return estateImageThumbUrl(item && item.image, 480, BASE_URL)
     },
     previewAlbumImage(startIndex = 0) {
       const urls = this.unitAlbumImageUrls()
@@ -771,12 +740,14 @@ export default {
       uni.previewImage({ urls, current: urls[startIndex] || urls[0] })
     },
     previewUnitImage(unit) {
-      const src = this.unitThumbSrc(unit)
+      const src = unitImagePreviewSrc(unit, BASE_URL)
       if (!src) return
       uni.previewImage({ urls: [src], current: src })
     },
     unitAlbumImageUrls() {
-      return this.activeAlbumImages.map((item) => this.albumImageSrc(item)).filter(Boolean)
+      return this.activeAlbumImages
+        .map((item) => estateImageOriginalUrl(item && item.image, BASE_URL))
+        .filter(Boolean)
     },
     refreshNews() {
       if (!this.building) return
@@ -787,17 +758,19 @@ export default {
     newsMediaThumbSrc,
     isNewsVideoUrl: isPersistedNewsVideoUrl,
     newsMediaDisplay(src) {
-      return buildingNewsImageDisplayUrl(src)
+      return buildingNewsImageDisplayUrl(src, BASE_URL)
     },
     previewNewsImages(item, startIndex = 0) {
       const list = (item && item.mediaPreviews) || []
       const urls = list
         .filter((src) => !isPersistedNewsVideoUrl(src))
-        .map((src) => newsMediaThumbSrc(src))
+        .map((src) => buildingNewsImageOriginalUrl(src, BASE_URL))
         .filter(Boolean)
       if (!urls.length) return
       const clicked = list[startIndex]
-      const current = !isPersistedNewsVideoUrl(clicked) ? newsMediaThumbSrc(clicked) : urls[0]
+      const current = !isPersistedNewsVideoUrl(clicked)
+        ? buildingNewsImageOriginalUrl(clicked, BASE_URL)
+        : urls[0]
       uni.previewImage({ urls, current: current || urls[0] })
     },
     newsBodyText(item) {
@@ -1706,6 +1679,10 @@ export default {
   align-items: center;
   gap: 10px;
   z-index: 20;
+}
+.plan-add-btn.full {
+  flex: 1;
+  width: 100%;
 }
 .plan-add-btn {
   flex: 1;

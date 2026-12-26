@@ -1,5 +1,5 @@
 <template>
-  <view v-if="visible" class="advisor-card">
+  <view v-if="visible" class="advisor-card" :class="{ dock }">
     <text class="advisor-role">{{ displayRole }}</text>
     <view class="advisor-divider" />
     <view class="advisor-name-row">
@@ -8,7 +8,7 @@
     </view>
     <view v-if="advisorInfo.phone" class="advisor-contact-row">
       <text class="contact-label">联系方式</text>
-      <view class="contact-actions">
+      <view class="contact-card">
         <text class="contact-phone" @click="callPhone">{{ advisorInfo.phone }}</text>
         <button class="call-btn" @click="callPhone">拨打</button>
       </view>
@@ -21,7 +21,9 @@ import { hasAdvisorIdentity, normalizeAdvisor } from '../utils/estate-share-advi
 
 export default {
   props: {
-    advisor: { type: Object, default: () => ({}) }
+    advisor: { type: Object, default: () => ({}) },
+    /** 底部固定区：去掉外侧 margin */
+    dock: { type: Boolean, default: false }
   },
   emits: ['call'],
   computed: {
@@ -51,6 +53,9 @@ export default {
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 2px 12px rgba(0, 0, 0, 0.06);
+}
+.advisor-card.dock {
+  margin: 0 0 10px;
 }
 .advisor-role {
   display: block;
@@ -91,15 +96,21 @@ export default {
   color: #888;
   flex-shrink: 0;
 }
-.contact-actions {
+.contact-card {
   flex: 1;
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  background: #f7f8fc;
+  border: 1px solid #e3e8f6;
+  border-radius: 10px;
 }
 .contact-phone {
+  flex: 1;
+  min-width: 0;
   font-size: 15px;
   color: #5b7cff;
   font-weight: 500;
@@ -108,13 +119,13 @@ export default {
   flex-shrink: 0;
   margin: 0;
   padding: 0 14px;
-  height: 32px;
-  line-height: 32px;
+  height: 34px;
+  line-height: 34px;
   font-size: 13px;
   color: #5b7cff;
   background: #fff;
   border: 1px solid #5b7cff;
-  border-radius: 16px;
+  border-radius: 8px;
 }
 .call-btn::after {
   border: none;

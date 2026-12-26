@@ -525,6 +525,10 @@ export const mpImageDesignApi = {
 }
 
 
+export const mpEstatePersonShareApi = {
+  create: (data) => request({ url: '/api/mp/estate-person-shares', method: 'POST', data })
+}
+
 export const mpVisitorApi = {
   resolveEntry: (code) => request({ url: `/api/material-library/share-entries/${encodeURIComponent(code)}`, requiresAuth: false }),
   createSession: (data) => request({ url: '/api/mp/visitor-sessions', method: 'POST', data, requiresAuth: false }),

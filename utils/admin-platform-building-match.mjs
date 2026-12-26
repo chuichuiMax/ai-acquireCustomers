@@ -20,7 +20,10 @@ export function rowMatchesBuilding(row = {}, buildingOrId) {
       : { id: buildingOrId, name: '' }
   const id = buildingIdOf(building)
   const name = String(building.name || '').trim()
+  const alias = String(building.alias || '').trim()
+  const estate = String(row.estate || '').trim()
   if (id != null && id !== '' && sameBuildingId(row.buildingId, id)) return true
-  if (name && String(row.estate || '').trim() === name) return true
+  if (name && estate === name) return true
+  if (alias && estate === alias) return true
   return false
 }

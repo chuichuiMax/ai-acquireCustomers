@@ -75,10 +75,10 @@
 <script>
 import { mpMeApi, mpAdminPlatformApi, mpEstateBuildingApi } from '../../apis/mp'
 import {
-  exportAdminPlatformBundle,
+  pushAdminPlatformBundle,
   syncAdminPlatformBundle
 } from '../../utils/admin-platform-pc-bundle.mjs'
-import { loadPlans, loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
+import { loadBuildingsCached } from '../../utils/admin-platform-store.mjs'
 import {
   plansForBuilding,
   savePlansForBuilding
@@ -89,10 +89,12 @@ import {
 import {
   MAX_PLAN_UPLOAD_FILES,
   planKindFromFileName,
+  newPlanRowId,
   planRecordsFromUploads
 } from '../../utils/plan-files.mjs'
 import { errorMessage } from '../../utils/request'
 import { employeeFromMe } from '../../utils/internal-access-policy.mjs'
+import { earlyStagePlanActorFromMe } from '../../utils/early-stage-plan-access.mjs'
 import {
   fetchEstateBuildingById,
   findEstateBuilding,
@@ -310,13 +312,15 @@ export default {
       if (this.submitting) return
       this.submitting = true
       try {
+        let me = null
         let employee = null
         try {
-          const me = await mpMeApi.get({ silentAuth: true })
+          me = await mpMeApi.get({ silentAuth: true })
           employee = employeeFromMe(me)
         } catch {
           /* ignore */
         }
+        const actor = earlyStagePlanActorFromMe(me)
         const uploaded = []
         for (const slot of picked) {
           const res = await mpEstateBuildingApi.uploadPlanFile(slot.path)
@@ -328,14 +332,16 @@ export default {
             kind: slot.kind
           })
         }
+        await syncAdminPlatformBundle(
+          () => mpAdminPlatformApi.getBundle(),
+          (bundle) => mpAdminPlatformApi.putBundle(bundle)
+        )
         const b = this.building
         const estatePlans = plansForBuilding(b)
-        const startId =
-          loadPlans().reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1
         const uploader =
           (employee && (employee.name || employee.workCode)) || '当前用户'
         const newRows = planRecordsFromUploads(uploaded, {
-          startId,
+          rowIdFactory: (index) => newPlanRowId(index),
           estate: b.name,
           buildingId: b.id,
           province: b.province,
@@ -344,14 +350,13 @@ export default {
           productType: this.productType,
           remark: this.remark,
           uploader,
+          uploaderUid: actor.uid,
+          uploaderEmployeeId: actor.employeeId,
           uploadedAt: this.formatUploadedAt()
         })
-        savePlansForBuilding(b.id, b.name, [...newRows, ...estatePlans])
-        try {
-          await mpAdminPlatformApi.putBundle(exportAdminPlatformBundle())
-        } catch {
-          /* 下次进入详情会再同步 */
-        }
+        const saved = savePlansForBuilding(b.id, b.name, [...newRows, ...estatePlans])
+        if (!saved) throw new Error('方案未能写入本地，请清理缓存后重试')
+        await pushAdminPlatformBundle((bundle) => mpAdminPlatformApi.putBundle(bundle))
         uni.showToast({
           title: newRows.length > 1 ? `已上传 ${newRows.length} 个文件` : '上传成功',
           icon: 'success'

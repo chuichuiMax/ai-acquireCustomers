@@ -16,7 +16,9 @@ export function buildDesignerH5Link(params = {}, baseUrl = BASE_URL) {
   const query = new URLSearchParams({ name })
   const store = String(params.store || '').trim()
   if (store) query.set('store', store)
-  return `${normalizeEstateShareBase(baseUrl)}/share/designer?${query}`
+  let path = `/share/designer?${query}`
+  path = appendShareContactQuery(path, params)
+  return `${normalizeEstateShareBase(baseUrl)}${path}`
 }
 
 /** 对外分享的 H5 项目经理资质页 */
@@ -26,7 +28,9 @@ export function buildPmQualificationH5Link(params = {}, baseUrl = BASE_URL) {
   const query = new URLSearchParams({ employeeId })
   const title = String(params.title || '').trim()
   if (title) query.set('title', title)
-  return `${normalizeEstateShareBase(baseUrl)}/share/pm-qualification?${query}`
+  let path = `/share/pm-qualification?${query}`
+  path = appendShareContactQuery(path, params)
+  return `${normalizeEstateShareBase(baseUrl)}${path}`
 }
 
 /** 员工端小程序内查看（勿用于对外分享） */
@@ -53,7 +57,16 @@ function decodeQueryValue(value) {
 }
 
 function appendShareContactQuery(path, params = {}) {
-  return appendAdvisorShareQuery(path, params)
+  let next = appendAdvisorShareQuery(path, params)
+  const shareToken = String(params.shareToken || params.share_token || '').trim()
+  if (shareToken) next += `&shareToken=${encodeURIComponent(shareToken)}`
+  return next
+}
+
+export function appendEstatePublicShareToken(path, shareToken) {
+  const token = String(shareToken || '').trim()
+  if (!token) return path
+  return `${path}${path.includes('?') ? '&' : '?'}shareToken=${encodeURIComponent(token)}`
 }
 
 /** 微信好友卡片路径：对外访客页（与案例 shared-case 同形态，非员工内页） */

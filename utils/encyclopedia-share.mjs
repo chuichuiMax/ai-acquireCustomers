@@ -6,16 +6,24 @@ export const ENCYCLOPEDIA_ARTICLE_PREVIEW_KEY = 'encyclopedia_mp_article_preview
 export const ENCYCLOPEDIA_SHARE_SELECTION_KEY = 'encyclopedia_mp_share_selection'
 export const ENCYCLOPEDIA_OPEN_SHARE_SHEET_KEY = 'encyclopedia_mp_open_share_sheet'
 
-export function buildEncyclopediaH5Link(baseUrl, shareId) {
+export function buildEncyclopediaH5Link(baseUrl, shareId, shareToken = '') {
   const root = String(baseUrl || '').replace(/\/$/, '')
   const id = String(shareId || '').trim()
   if (!root || !id) return ''
-  return `${root}/share/encyclopedia/${encodeURIComponent(id)}`
+  const token = String(shareToken || '').trim()
+  const query = token
+    ? `?shareToken=${encodeURIComponent(token)}`
+    : ''
+  return `${root}/share/encyclopedia/${encodeURIComponent(id)}${query}`
 }
 
-export function buildEncyclopediaMpSharePath(shareId) {
+export function buildEncyclopediaMpSharePath(shareId, shareToken = '') {
   const id = String(shareId || '').trim()
-  return id ? `/subpages/mine/encyclopedia-share?shareId=${encodeURIComponent(id)}` : '/subpages/mine/encyclopedia'
+  if (!id) return '/subpages/mine/encyclopedia'
+  const token = String(shareToken || '').trim()
+  let path = `/subpages/mine/encyclopedia-share?shareId=${encodeURIComponent(id)}`
+  if (token) path += `&shareToken=${encodeURIComponent(token)}`
+  return path
 }
 
 export function encyclopediaPartItemKeys(partIndex, part, partItems) {

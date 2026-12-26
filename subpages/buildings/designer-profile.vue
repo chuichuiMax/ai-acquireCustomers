@@ -3,15 +3,17 @@
     <view v-if="loading" class="state">正在加载设计师资料…</view>
     <view v-else-if="error" class="state error">{{ error }}</view>
     <scroll-view v-else-if="profile" scroll-y class="scroll" :show-scrollbar="false">
-      <view class="top-actions">
-        <button class="share-btn" @click="openShareSheet">分享</button>
-      </view>
       <designer-profile-body
         :profile="profile"
         :designer-name="designerName"
         @open-case="openCase"
       />
     </scroll-view>
+
+    <view v-if="profile && !loading" class="share-fab" @click="openShareSheet">
+      <image class="share-fab-icon" src="/static/share-icons/case-share.png" mode="aspectFit" />
+      <text class="share-label">分享</text>
+    </view>
 
     <view v-if="shareSheetOpen" class="share-mask" @click="closeShareSheet">
       <view class="share-sheet" @click.stop>
@@ -42,7 +44,9 @@ import {
   buildDesignerWechatSharePayload
 } from '../../utils/estate-share.mjs'
 import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
+import { ensureEstatePersonShareToken } from '../../utils/estate-person-share-token.mjs'
 import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
+import { openDesignerCaseDetail, storeDesignerShareCases } from '../../utils/designer-case-view.mjs'
 
 function remoteAsset(path) {
   if (!path) return ''
@@ -86,6 +90,7 @@ export default {
       {
         name: this.designerName,
         store: this.designerStore,
+        shareToken: this._estateShareToken,
         ...this.shareContact
       },
       this.profile || {},
@@ -96,11 +101,13 @@ export default {
     openShareSheet() {
       this.shareSheetOpen = true
       this.ensureShareContact()
+      this.prefetchShareToken()
     },
     closeShareSheet() {
       this.shareSheetOpen = false
     },
-    prepareWechatShare() {
+    async prepareWechatShare() {
+      await this.ensureShareToken()
       this.shareSheetOpen = false
       this.ensureShareContact()
     },
@@ -134,7 +141,10 @@ export default {
         })
         this.profile = data?.designer || null
         if (!this.profile) this.error = '暂无设计师资料'
-        else this.shareCardCoverUrl = remoteAsset(this.profile.thumb)
+        else {
+          storeDesignerShareCases(this.profile.cases)
+          this.shareCardCoverUrl = remoteAsset(this.profile.thumb)
+        }
       } catch (err) {
         this.profile = null
         this.error = (err && err.message) || errorMessage(err) || '加载失败'
@@ -142,22 +152,43 @@ export default {
         this.loading = false
       }
     },
-    openCase(item) {
+    openCase(item, index) {
+      if (openDesignerCaseDetail(item, index)) return
       const url = item?.url || (this.profile && this.profile.url)
-      if (!url) return
+      if (!url) {
+        uni.showToast({ title: '暂无案例详情', icon: 'none' })
+        return
+      }
       uni.setClipboardData({
         data: url,
-        success: () => {
-          uni.showToast({ title: '案例链接已复制', icon: 'none' })
-        }
+        success: () => uni.showToast({ title: '案例链接已复制', icon: 'none' })
       })
     },
-    copyShareLink() {
+    shareTokenPayload() {
+      return {
+        kind: 'designer',
+        name: this.designerName,
+        store: this.designerStore,
+        contact_name: this.shareContact.sharerName,
+        contact_phone: this.shareContact.sharerPhone
+      }
+    },
+    prefetchShareToken() {
+      this.ensureShareContact().then(() => this.ensureShareToken())
+    },
+    async ensureShareToken() {
+      await this.ensureShareContact()
+      return ensureEstatePersonShareToken(this, this.shareTokenPayload())
+    },
+    async copyShareLink() {
+      const shareToken = await this.ensureShareToken()
       const link = buildDesignerH5Link({
         name: this.designerName,
-        store: this.designerStore
+        store: this.designerStore,
+        shareToken,
+        ...this.shareContact
       })
-      if (!link) {
+      if (!link || !shareToken) {
         uni.showToast({ title: '暂无法生成分享链接', icon: 'none' })
         return
       }
@@ -180,24 +211,35 @@ export default {
 }
 .scroll {
   height: 100vh;
+  box-sizing: border-box;
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
 }
-.top-actions {
+.share-fab {
+  position: fixed;
+  right: 22px;
+  bottom: calc(64px + env(safe-area-inset-bottom));
+  z-index: 21;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
   display: flex;
-  justify-content: flex-end;
-  padding: 8px 12px 0;
-  background: #fff;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #287cf0;
+  box-shadow: 0 8px 18px rgba(40, 124, 240, 0.28);
 }
-.share-btn {
-  margin: 0;
-  padding: 6px 14px;
-  font-size: 13px;
-  line-height: 1.4;
-  border-radius: 16px;
-  background: #8b4a32;
+.share-fab-icon {
+  width: 30px;
+  height: 30px;
+  display: block;
+}
+.share-label {
+  margin-top: 2px;
   color: #fff;
-}
-.share-btn::after {
-  border: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
 }
 .state {
   padding: 48px 16px;

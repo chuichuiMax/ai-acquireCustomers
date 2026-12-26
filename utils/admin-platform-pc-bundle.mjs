@@ -9,6 +9,7 @@
  */
 import { ADMIN_PLATFORM_STORAGE_KEYS } from './admin-platform-storage-keys.mjs'
 import { dedupeBuildingSweepBlocks } from './building-sweep-blocks.mjs'
+import { planHasShareableFiles } from './admin-platform-plans.mjs'
 
 export const ADMIN_PLATFORM_DATASET_NAMES = Object.freeze([
   'buildings',
@@ -105,6 +106,18 @@ function rowKey(row) {
   return String(row.id)
 }
 
+/** 前期产品 id 在全局可能重复（多端自增）；合并时按楼盘维度区分，避免覆盖别盘方案。 */
+function planRowKey(row) {
+  if (!row || typeof row !== 'object') return ''
+  const id = row.id
+  if (id == null || id === '') return JSON.stringify(row)
+  const idText = String(id)
+  if (!/^\d+$/.test(idText)) return idText
+  const bid = String(row.buildingId ?? '').trim()
+  const estate = String(row.estate || '').trim()
+  return `${idText}::${bid}::${estate}`
+}
+
 function doorKey(row) {
   return `${row.buildingId}::${String(row.doorNo || '').trim()}`
 }
@@ -153,6 +166,22 @@ function pickNewerRow(left, right) {
   return right ?? left
 }
 
+function mergePlanRow(left, right) {
+  const primary = pickNewerRow(left, right)
+  const secondary = primary === left ? right : left
+  const fileSource = planHasShareableFiles(primary)
+    ? primary
+    : planHasShareableFiles(secondary)
+      ? secondary
+      : null
+  return {
+    ...primary,
+    files: (fileSource || primary).files || secondary.files,
+    fileUrl: (fileSource || primary).fileUrl || secondary.fileUrl,
+    fileName: primary.fileName || secondary.fileName
+  }
+}
+
 function mergeLists(local, remote) {
   const byKey = new Map()
   for (const row of [...(local || []), ...(remote || [])]) {
@@ -165,6 +194,25 @@ function mergeLists(local, remote) {
   const seen = new Set()
   for (const row of [...(remote || []), ...(local || [])]) {
     const key = rowKey(row)
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    merged.push(byKey.get(key))
+  }
+  return dropBlankIdDuplicates(merged)
+}
+
+function mergePlanLists(local, remote) {
+  const byKey = new Map()
+  for (const row of [...(local || []), ...(remote || [])]) {
+    const key = planRowKey(row)
+    if (!key) continue
+    const existing = byKey.get(key)
+    byKey.set(key, existing ? mergePlanRow(existing, row) : row)
+  }
+  const merged = []
+  const seen = new Set()
+  for (const row of [...(remote || []), ...(local || [])]) {
+    const key = planRowKey(row)
     if (!key || seen.has(key)) continue
     seen.add(key)
     merged.push(byKey.get(key))
@@ -192,7 +240,10 @@ export function mergeBundles(local, remote) {
     const right = remote?.[name]
     if (LIST_DATASETS.includes(name)) {
       if (left == null && right == null) continue
-      let list = mergeLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])
+      let list =
+        name === 'plans'
+          ? mergePlanLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])
+          : mergeLists(Array.isArray(left) ? left : [], Array.isArray(right) ? right : [])
       if (name === 'buildingSweepBlocks') list = dedupeBuildingSweepBlocks(list)
       merged[name] = list
     } else if (right == null && left != null) {
@@ -213,6 +264,17 @@ export function mergeBundles(local, remote) {
     merged[name] = merged[name].filter((row) => row && !blocked.has(String(row.id)))
   }
   return merged
+}
+
+/** 仅上传当前本地 bundle，不再拉服务端覆盖（上传前期产品后立即推云端用）。 */
+export async function pushAdminPlatformBundle(pushBundle) {
+  if (typeof pushBundle !== 'function') return false
+  try {
+    await pushBundle(exportAdminPlatformBundle())
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** 拉取服务端数据，与本地新增合并后再写回，避免小程序和 PC 各看各的。 */

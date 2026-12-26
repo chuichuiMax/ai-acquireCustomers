@@ -49,6 +49,7 @@ import {
 } from '../../utils/estate-share.mjs'
 import { enableMpWechatShareAppMessageOnly } from '../../utils/mp-wechat-share.mjs'
 import { advisorFromMe } from '../../utils/estate-share-advisor.mjs'
+import { ensureEstatePersonShareToken } from '../../utils/estate-person-share-token.mjs'
 
 export default {
   data() {
@@ -81,7 +82,12 @@ export default {
   },
   onShareAppMessage() {
     return buildPmWechatSharePayload(
-      { employeeId: this.employeeId, title: this.displayName, ...this.shareContact },
+      {
+        employeeId: this.employeeId,
+        title: this.displayName,
+        shareToken: this._estateShareToken,
+        ...this.shareContact
+      },
       this.pageTitle,
       { shareCardCoverUrl: this.shareCardCoverUrl || (this.images[0] || '') }
     )
@@ -90,11 +96,13 @@ export default {
     openShareSheet() {
       this.shareSheetOpen = true
       this.ensureShareContact()
+      this.prefetchShareToken()
     },
     closeShareSheet() {
       this.shareSheetOpen = false
     },
-    prepareWechatShare() {
+    async prepareWechatShare() {
+      await this.ensureShareToken()
       this.shareSheetOpen = false
       this.ensureShareContact()
     },
@@ -142,12 +150,31 @@ export default {
         current: this.images[index] || this.images[0]
       })
     },
-    copyShareLink() {
+    shareTokenPayload() {
+      return {
+        kind: 'pm',
+        employee_id: this.employeeId,
+        title: this.displayName,
+        contact_name: this.shareContact.sharerName,
+        contact_phone: this.shareContact.sharerPhone
+      }
+    },
+    prefetchShareToken() {
+      this.ensureShareContact().then(() => this.ensureShareToken())
+    },
+    async ensureShareToken() {
+      await this.ensureShareContact()
+      return ensureEstatePersonShareToken(this, this.shareTokenPayload())
+    },
+    async copyShareLink() {
+      const shareToken = await this.ensureShareToken()
       const link = buildPmQualificationH5Link({
         employeeId: this.employeeId,
-        title: this.displayName
+        title: this.displayName,
+        shareToken,
+        ...this.shareContact
       })
-      if (!link) {
+      if (!link || !shareToken) {
         uni.showToast({ title: '暂无法生成分享链接', icon: 'none' })
         return
       }

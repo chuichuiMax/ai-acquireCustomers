@@ -44,6 +44,29 @@
           </view>
         </view>
 
+        <view v-if="showDongtaiCard" class="info-card dongtai-card">
+          <view class="card-head">
+            <view class="card-title"><view class="title-bar" /><text>开盘 / 交房时间</text></view>
+            <text class="card-link" @tap="openDongtaiSchedule(dongtaiOpeningKind)">点击查看</text>
+          </view>
+          <view
+            v-if="openingScheduleCount"
+            class="info-row dongtai-row"
+            @tap="openDongtaiSchedule(dongtaiOpeningKind)"
+          >
+            <text class="info-label">开盘时间</text>
+            <text class="info-value dongtai-date">{{ profile.openingTime }} ›</text>
+          </view>
+          <view
+            v-if="deliveryScheduleCount"
+            class="info-row dongtai-row"
+            @tap="openDongtaiSchedule(dongtaiDeliveryKind)"
+          >
+            <text class="info-label">交房时间</text>
+            <text class="info-value dongtai-date">{{ profile.deliveryTime }} ›</text>
+          </view>
+        </view>
+
         <view class="info-card">
           <view class="card-head">
             <view class="card-title"><view class="title-bar" /><text>小区规划</text></view>
@@ -242,11 +265,11 @@
                 <text class="plan-doc-kind">{{ planDocKindLabel(plan) }}</text>
               </view>
               <view
-                class="plan-check"
-                :class="{ on: isPlanSelected(plan.id) }"
-                @click.stop="togglePlanSelect(plan.id)"
+                v-if="canDeleteEarlyStagePlan(plan)"
+                class="plan-delete"
+                @click.stop="confirmRemovePlan(plan)"
               >
-                <text v-if="isPlanSelected(plan.id)" class="plan-check-mark">✓</text>
+                <text class="plan-delete-text">删除</text>
               </view>
             </view>
             <text class="plan-photo-name">{{ planFileDisplayName(plan) }}</text>
@@ -349,34 +372,9 @@
     </view>
 
     <view v-if="activeTab === earlyStageProductTab" class="plan-bottom-bar">
-      <view class="plan-add-btn" @click="openPlanCreate">+ 新增前期产品</view>
-      <view class="plan-share-btn" @click="openPlanShare">分享</view>
+      <view class="plan-add-btn full" @click="openPlanCreate">+ 新增前期产品</view>
     </view>
 
-    <view v-if="planShareOpen" class="plan-share-mask" @click="closePlanShare">
-      <view class="plan-share-sheet" @click.stop>
-        <text class="plan-share-title">分享前期产品</text>
-        <text class="plan-share-file">{{ shareablePlan && shareablePlan.fileName }}</text>
-        <text class="plan-share-meta">{{ planShareMeta }}</text>
-        <view class="plan-share-channels">
-          <button class="plan-share-channel" open-type="share" @click="preparePlanShare">
-            <view class="plan-share-icon plan-share-icon--wechat">
-              <image src="/static/share-icons/wechat.png" mode="aspectFit" class="plan-share-img" />
-            </view>
-            <text>微信好友</text>
-          </button>
-          <button class="plan-share-channel" @click="sharePlanMoments">
-            <view class="plan-share-icon plan-share-icon--moments">☆</view>
-            <text>朋友圈</text>
-          </button>
-          <button class="plan-share-channel" @click="copyPlanLink">
-            <view class="plan-share-icon plan-share-icon--link">⧉</view>
-            <text>复制链接</text>
-          </button>
-        </view>
-        <button class="plan-share-cancel" @click="closePlanShare">取消</button>
-      </view>
-    </view>
   </view>
   <view v-else class="empty">未找到该楼盘</view>
 </template>
@@ -388,19 +386,28 @@ import {
   buildingProfile,
   resolveAdminPublicAsset,
   unitFilterCounts,
+  unitImagePreviewSrc,
   unitImageSrc,
   unitBedroomLabel,
   unitCardTitle,
   unitsForBuilding
 } from '../../utils/admin-platform-buildings.mjs'
 import {
+  DONGTAI_KIND_DELIVERY,
+  DONGTAI_KIND_OPENING,
+  hasDongtaiScheduleCard,
+  scheduleRowsFromProfile
+} from '../../utils/estate-dongtai-schedule.mjs'
+import {
   albumCategoryByName,
   albumTabsFromPhotoAlbum,
   photoAlbumFromBuilding
 } from '../../utils/building-photo-album.mjs'
 import { BASE_URL } from '../../config'
+import { estateImageOriginalUrl, estateImageThumbUrl } from '../../utils/estate-public-image.mjs'
 import {
   buildingNewsImageDisplayUrl,
+  buildingNewsImageOriginalUrl,
   isPersistedNewsVideoUrl,
   newsAuthorInitial,
   newsMediaThumbSrc
@@ -414,8 +421,10 @@ import {
   planMediaKind,
   planShareMetaLine,
   planUploadDateDisplay,
-  plansForBuilding
+  plansForBuilding,
+  removeEarlyStagePlanForBuilding
 } from '../../utils/admin-platform-plans.mjs'
+import { canDeleteEarlyStagePlan as canDeleteEarlyStagePlanByMe } from '../../utils/early-stage-plan-access.mjs'
 import {
   SWEEP_CARD_FIELDS,
   SWEEP_TABLE_DECOR_COLUMNS,
@@ -449,13 +458,18 @@ import {
   canPlatformPermission,
   DOOR_MASK_CONFIG_PERMISSION
 } from '../../utils/platform-permissions.js'
-import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
+import {
+  pushAdminPlatformBundle,
+  syncAdminPlatformBundle
+} from '../../utils/admin-platform-pc-bundle.mjs'
 import { mpAdminPlatformApi, mpEstateBuildingApi, mpEncyclopediaApi, mpMeApi } from '../../apis/mp'
 import {
   buildEncyclopediaH5Link,
   buildEncyclopediaMpSharePath,
-  extractShareId
+  extractShareId,
+  sharerFromMe
 } from '../../utils/encyclopedia-share.mjs'
+import { ensureEncyclopediaMaterialBookingToken } from '../../utils/estate-person-share-token.mjs'
 import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
 import { publicMediaUrl } from '../../utils/request'
 import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
@@ -506,7 +520,8 @@ export default {
       _buildingId: '',
       unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS,
       /** 递增以驱动 bundle 本地数据的 computed 刷新（前期产品/图库等） */
-      bundleViewTick: 0
+      bundleViewTick: 0,
+      planAccessMe: null
     }
   },
   computed: {
@@ -548,30 +563,56 @@ export default {
         productTypeFilter: this.earlyProductTypeFilter
       })
     },
-    shareablePlan() {
+    selectedPlansForShare() {
       const selected = new Set(this.selectedPlanIds.map((id) => String(id)))
-      const picked = this.filteredEarlyPlans.filter((row) => selected.has(String(row.id)))
-      if (picked.length) return picked[0]
-      return null
+      return this.buildingPlans.filter((row) => selected.has(String(row.id)))
+    },
+    planShareSheetTitle() {
+      const picked = this.selectedPlansForShare
+      if (!picked.length) return ''
+      if (picked.length === 1) return planFileDisplayName(picked[0])
+      const preview = planFileDisplayName(picked[0])
+      return `${preview} 等 ${picked.length} 项`
     },
     planShareMeta() {
-      return planShareMetaLine(this.shareablePlan || {})
+      const picked = this.selectedPlansForShare
+      if (!picked.length) return '请先勾选要分享的素材'
+      if (picked.length === 1) return planShareMetaLine(picked[0])
+      return `已选 ${picked.length} 项 · 可在不同分类下继续勾选`
+    },
+    showDongtaiCard() {
+      const extra = this.building?.detailProfile
+      return hasDongtaiScheduleCard(extra)
+    },
+    openingScheduleCount() {
+      return scheduleRowsFromProfile(this.building?.detailProfile, DONGTAI_KIND_OPENING).length
+    },
+    deliveryScheduleCount() {
+      return scheduleRowsFromProfile(this.building?.detailProfile, DONGTAI_KIND_DELIVERY).length
+    },
+    dongtaiOpeningKind() {
+      return DONGTAI_KIND_OPENING
+    },
+    dongtaiDeliveryKind() {
+      return DONGTAI_KIND_DELIVERY
     },
     basicRows() {
       const b = this.building || {}
       const p = this.profile || {}
-      return [
+      const rows = [
         { label: '楼盘名称', value: b.name || '—' },
         { label: '楼盘别名', value: b.alias || '—' },
         { label: '物业类别', value: p.propertyCategory },
         { label: '建筑类别', value: p.buildingCategory },
         { label: '产权年限', value: p.propertyYears },
         { label: '环线位置', value: p.ringRoad },
-        { label: '开盘时间', value: p.openingTime },
-        { label: '交房时间', value: p.deliveryTime },
         { label: '开发商', value: p.developer },
         { label: '楼盘地址', value: p.address }
       ]
+      if (!this.showDongtaiCard) {
+        rows.splice(6, 0, { label: '开盘时间', value: p.openingTime }, { label: '交房时间', value: p.deliveryTime })
+      }
+      return rows
     },
     planRows() {
       const p = this.profile || {}
@@ -605,7 +646,7 @@ export default {
     }
   },
   watch: {
-    earlyProductTypeFilter() {
+    buildingPlans() {
       this.prunePlanSelection()
     },
     activeTab(tab) {
@@ -634,42 +675,48 @@ export default {
     await this.refreshAfterSubpageReturn()
     this.loadDoorMaskSettings()
     try {
-      await mpMeApi.get({ silentAuth: true })
+      this.planAccessMe = await mpMeApi.get({ silentAuth: true })
     } catch {
-      /* ignore */
+      this.planAccessMe = null
     }
   },
   onShareAppMessage() {
-    const plan = this._sharePlan || this.shareablePlan
+    const picked =
+      (this._sharePlansPicked && this._sharePlansPicked.length
+        ? this._sharePlansPicked
+        : this.selectedPlansForShare) || []
     const id = this.building && this.building.id
-    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && this._planShareId) {
-      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+    const onPlanTab =
+      this.activeTab === EARLY_STAGE_PRODUCT_TAB ||
+      (this.planShareOpen && picked.length > 0)
+    if (picked.length && onPlanTab && this._planShareId) {
+      const payload = buildPlanEncyclopediaSharePayload(picked, this.building || {})
       const imageUrl =
         estateWechatShareImageUrl(
           encyclopediaShareCoverUrl(payload.sheets, publicMediaUrl)
         ) || DEFAULT_CASE_SHARE_COVER
       return {
-        title: payload.title || planFileDisplayName(plan),
-        path: buildEncyclopediaMpSharePath(this._planShareId),
+        title: payload.title || '前期产品',
+        path: buildEncyclopediaMpSharePath(this._planShareId, this._planBookingToken),
         imageUrl
       }
     }
-    if (plan && this.activeTab === EARLY_STAGE_PRODUCT_TAB && id != null) {
-      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+    if (picked.length && onPlanTab) {
+      const payload = buildPlanEncyclopediaSharePayload(picked, this.building || {})
       const imageUrl =
         estateWechatShareImageUrl(
           encyclopediaShareCoverUrl(payload.sheets, publicMediaUrl)
         ) || DEFAULT_CASE_SHARE_COVER
       const pendingPath = buildEncyclopediaMpSharePath('')
       return {
-        title: payload.title || planFileDisplayName(plan),
+        title: payload.title || '前期产品',
         path: pendingPath,
         imageUrl,
         promise: this.ensurePlanShareCreated().then((ok) => {
           if (ok && this._planShareId) {
             return {
-              title: payload.title || planFileDisplayName(plan),
-              path: buildEncyclopediaMpSharePath(this._planShareId),
+              title: payload.title || '前期产品',
+              path: buildEncyclopediaMpSharePath(this._planShareId, this._planBookingToken),
               imageUrl
             }
           }
@@ -684,6 +731,13 @@ export default {
     }
   },
   methods: {
+    openDongtaiSchedule(kind) {
+      const id = this.building && this.building.id
+      if (!id) return
+      uni.navigateTo({
+        url: `/subpages/buildings/dongtai-schedule?id=${encodeURIComponent(id)}&kind=${encodeURIComponent(kind)}`
+      })
+    },
     showEstateManagerPhone,
     buildingHeroSubtitle,
     buildingListSaleStatus,
@@ -827,13 +881,48 @@ export default {
     planUploadDateDisplay,
     planThumbSrc(plan) {
       const file = planFileEntries(plan)[0]
-      return resolveAdminPublicAsset(file && file.url, BASE_URL)
+      const url = file && file.url
+      if (!url) return ''
+      return planIsImage(plan) ? estateImageThumbUrl(url, 360, BASE_URL) : resolveAdminPublicAsset(url, BASE_URL)
     },
     planDocIconSrc(plan) {
       return unitGalleryDocumentIconSrc(planMediaKind(plan))
     },
     planDocKindLabel(plan) {
       return unitGalleryDocumentLabel(planMediaKind(plan))
+    },
+    canDeleteEarlyStagePlan(plan) {
+      return canDeleteEarlyStagePlanByMe(plan, this.planAccessMe)
+    },
+    confirmRemovePlan(plan) {
+      if (!this.building || !this.canDeleteEarlyStagePlan(plan)) {
+        uni.showToast({ title: '仅管理员或上传人可删除', icon: 'none' })
+        return
+      }
+      const label = planFileDisplayName(plan)
+      uni.showModal({
+        title: '删除前期产品',
+        content: `确认删除「${label}」？删除后各端同步生效。`,
+        confirmText: '删除',
+        confirmColor: '#be2d22',
+        success: async (res) => {
+          if (!res.confirm) return
+          await this.removePlanRecord(plan)
+        }
+      })
+    },
+    async removePlanRecord(plan) {
+      if (!this.building || !plan) return
+      const ok = removeEarlyStagePlanForBuilding(this.building.id, this.building.name, plan.id)
+      if (!ok) {
+        uni.showToast({ title: '删除失败，请重试', icon: 'none' })
+        return
+      }
+      await pushAdminPlatformBundle((bundle) => mpAdminPlatformApi.putBundle(bundle))
+      this.resetPlanShareCache()
+      this.prunePlanSelection()
+      this.bundleViewTick += 1
+      uni.showToast({ title: '已删除', icon: 'success' })
     },
     openPlanRecord(plan) {
       const entries = planFileEntries(plan)
@@ -843,11 +932,12 @@ export default {
         uni.showToast({ title: '这条方案没有文件', icon: 'none' })
         return
       }
-      const full = /^https?:\/\//.test(url) ? url : `${String(BASE_URL).replace(/\/$/, '')}${url.startsWith('/') ? url : `/${url}`}`
       if (planIsImage(plan)) {
+        const full = estateImageOriginalUrl(url, BASE_URL)
         uni.previewImage({ urls: [full], current: full })
         return
       }
+      const full = resolveAdminPublicAsset(url, BASE_URL)
       uni.downloadFile({
         url: full,
         success: (res) => {
@@ -879,14 +969,15 @@ export default {
       this.resetPlanShareCache()
     },
     prunePlanSelection() {
-      const visible = new Set(this.filteredEarlyPlans.map((row) => String(row.id)))
-      this.selectedPlanIds = this.selectedPlanIds.filter((id) => visible.has(String(id)))
+      const valid = new Set(this.buildingPlans.map((row) => String(row.id)))
+      this.selectedPlanIds = this.selectedPlanIds.filter((id) => valid.has(String(id)))
     },
     openPlanShare() {
-      if (!this.shareablePlan) {
+      if (!this.selectedPlansForShare.length) {
         uni.showToast({ title: '请先勾选要分享的前期产品', icon: 'none' })
         return
       }
+      this._sharePlansPicked = [...this.selectedPlansForShare]
       this.planShareOpen = true
       this.ensurePlanShareCreated()
     },
@@ -894,26 +985,42 @@ export default {
       this.planShareOpen = false
     },
     preparePlanShare() {
-      this._sharePlan = this.shareablePlan
+      this._sharePlansPicked = [...this.selectedPlansForShare]
       this.ensurePlanShareCreated()
     },
     resetPlanShareCache() {
       this._planShareId = ''
       this._planShareLink = ''
       this._planSharePayloadKey = ''
+      this._planBookingToken = ''
+      this._planBookingKey = ''
     },
-    planSharePayloadKey(plan) {
-      const payload = buildPlanEncyclopediaSharePayload(plan, this.building || {})
+    planSharePayloadKey(plans) {
+      const payload = buildPlanEncyclopediaSharePayload(plans, this.building || {})
       return JSON.stringify(payload)
     },
     async ensurePlanShareCreated() {
-      const plan = this.shareablePlan
-      if (!plan || !this.building) return false
-      const payloadKey = this.planSharePayloadKey(plan)
+      if (!this.building) return false
+      await syncAdminPlatformBundle(
+        () => mpAdminPlatformApi.getBundle(),
+        (bundle) => mpAdminPlatformApi.putBundle(bundle)
+      )
+      this.bundleViewTick += 1
+      const picked = this.selectedPlansForShare
+      if (!picked.length) return false
+      const payloadKey = this.planSharePayloadKey(picked)
       if (this._planShareId && this._planShareLink && this._planSharePayloadKey === payloadKey) {
         return true
       }
-      const payload = buildPlanEncyclopediaSharePayload(plan, this.building)
+      const payload = buildPlanEncyclopediaSharePayload(picked, this.building)
+      if (!payload.sheets.length) {
+        uni.showToast({
+          title: '勾选项缺少已上传文件，请重新上传或稍后再分享',
+          icon: 'none',
+          duration: 2800
+        })
+        return false
+      }
       if (!payload.parts.length && !payload.sheets.length) {
         uni.showToast({ title: '当前产品无法分享，请重新上传', icon: 'none' })
         return false
@@ -921,8 +1028,27 @@ export default {
       try {
         const saved = await mpEncyclopediaApi.createShare(payload)
         const shareId = extractShareId(saved)
-        const link = buildEncyclopediaH5Link(BASE_URL, shareId)
-        if (!shareId || !link) throw new Error('分享创建失败')
+        if (!shareId) throw new Error('分享创建失败')
+        let sharer = { name: '', phone: '' }
+        try {
+          sharer = sharerFromMe(await mpMeApi.get({ silentAuth: true }))
+        } catch {
+          /* ignore */
+        }
+        const bookingToken = await ensureEncyclopediaMaterialBookingToken(
+          this,
+          {
+            kind: 'early_stage_plan',
+            title: payload.title,
+            encyclopediaShareId: shareId,
+            sharer
+          },
+          'plan'
+        )
+        if (!bookingToken) throw new Error('预约分享标识生成失败')
+        this._planBookingToken = bookingToken
+        const link = buildEncyclopediaH5Link(BASE_URL, shareId, bookingToken)
+        if (!link) throw new Error('分享创建失败')
         this._planShareId = shareId
         this._planShareLink = link
         this._planSharePayloadKey = payloadKey
@@ -951,7 +1077,7 @@ export default {
       })
     },
     albumImageSrc(item) {
-      return resolveAdminPublicAsset(item && item.image, BASE_URL)
+      return estateImageThumbUrl(item && item.image, 480, BASE_URL)
     },
     previewAlbumImage(startIndex = 0) {
       const urls = this.unitAlbumImageUrls()
@@ -967,17 +1093,19 @@ export default {
     newsMediaThumbSrc,
     isNewsVideoUrl: isPersistedNewsVideoUrl,
     newsMediaDisplay(src) {
-      return buildingNewsImageDisplayUrl(src)
+      return buildingNewsImageDisplayUrl(src, BASE_URL)
     },
     previewNewsImages(item, startIndex = 0) {
       const list = (item && item.mediaPreviews) || []
       const urls = list
         .filter((src) => !isPersistedNewsVideoUrl(src))
-        .map((src) => newsMediaThumbSrc(src))
+        .map((src) => buildingNewsImageOriginalUrl(src, BASE_URL))
         .filter(Boolean)
       if (!urls.length) return
       const clicked = list[startIndex]
-      const current = !isPersistedNewsVideoUrl(clicked) ? newsMediaThumbSrc(clicked) : urls[0]
+      const current = !isPersistedNewsVideoUrl(clicked)
+        ? buildingNewsImageOriginalUrl(clicked, BASE_URL)
+        : urls[0]
       uni.previewImage({ urls, current: current || urls[0] })
     },
     newsBodyText(item) {
@@ -1027,12 +1155,14 @@ export default {
       })
     },
     previewUnitImage(unit) {
-      const src = this.unitThumbSrc(unit)
+      const src = unitImagePreviewSrc(unit, BASE_URL)
       if (!src) return
       uni.previewImage({ urls: [src], current: src })
     },
     unitAlbumImageUrls() {
-      return this.activeAlbumImages.map((item) => this.albumImageSrc(item)).filter(Boolean)
+      return this.activeAlbumImages
+        .map((item) => estateImageOriginalUrl(item && item.image, BASE_URL))
+        .filter(Boolean)
     }
   }
 }
@@ -1199,6 +1329,13 @@ export default {
   text-align: right;
   flex: 1;
   min-width: 0;
+}
+.dongtai-row:active {
+  opacity: 0.85;
+}
+.info-value.dongtai-date {
+  color: #e34d59;
+  font-weight: 600;
 }
 .outline-btn {
   margin-top: 4px;
@@ -1771,6 +1908,20 @@ export default {
   font-size: 12px;
   color: #666;
 }
+.plan-delete {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+.plan-delete-text {
+  font-size: 11px;
+  color: #fff;
+  line-height: 18px;
+}
 .plan-check {
   position: absolute;
   top: 8px;
@@ -1913,6 +2064,10 @@ export default {
   align-items: center;
   gap: 10px;
   z-index: 20;
+}
+.plan-add-btn.full {
+  flex: 1;
+  width: 100%;
 }
 .plan-add-btn {
   flex: 1;

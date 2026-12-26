@@ -208,8 +208,48 @@ export function nextBuildingNewsId(rows) {
   return (Array.isArray(rows) ? rows : []).reduce((max, row) => Math.max(max, Number(row.id) || 0), 0) + 1
 }
 
-export function loadPlans() {
+export function loadDeletedRowIds() {
+  return readRecord(ADMIN_PLATFORM_STORAGE_KEYS.deletedRowIds, {})
+}
+
+export function saveDeletedRowIds(value) {
+  return writeRecord(
+    ADMIN_PLATFORM_STORAGE_KEYS.deletedRowIds,
+    value && typeof value === 'object' ? value : {}
+  )
+}
+
+export function rememberDeletedRow(dataset, id) {
+  if (id == null || id === '') return false
+  const key = String(dataset || '').trim()
+  if (!key) return false
+  const current = loadDeletedRowIds()
+  const list = Array.isArray(current[key]) ? current[key].map(String) : []
+  const rowId = String(id)
+  if (list.includes(rowId)) return true
+  current[key] = [...list, rowId]
+  return saveDeletedRowIds(current)
+}
+
+export function loadPlansRaw() {
   return readJson(ADMIN_PLATFORM_STORAGE_KEYS.plans, PRODUCT_PLAN_SEED)
+}
+
+export function loadPlans() {
+  const rows = loadPlansRaw()
+  const blocked = new Set(
+    (loadDeletedRowIds().plans || []).map((value) => String(value))
+  )
+  if (!blocked.size) return rows
+  return rows.filter((row) => row && !blocked.has(String(row.id)))
+}
+
+export function nextPlanId() {
+  const max = loadPlansRaw().reduce((acc, row) => {
+    const n = Number(row && row.id)
+    return Number.isFinite(n) && n > acc ? n : acc
+  }, 0)
+  return max + 1
 }
 
 export function savePlans(rows) {

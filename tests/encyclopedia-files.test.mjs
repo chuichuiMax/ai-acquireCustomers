@@ -71,6 +71,11 @@ test('encyclopedia public images use HTTPS直链 without access_token', () => {
     encyclopediaImageDisplayUrl(unitPath, (path) => `https://ai.hi-run.net${path}`, () => ''),
     'https://ai.hi-run.net/public/images/estate-unit-gallery/b1/客厅1.webp'
   )
+  const planPath = '/public/estate-plans/abc.webp'
+  assert.equal(
+    encyclopediaImageDisplayUrl(planPath, (path) => `https://ai.hi-run.net${path}`, () => ''),
+    'https://ai.hi-run.net/public/estate-plans/abc.webp'
+  )
   const ossUrl =
     'https://bucket.oss-cn-hangzhou.aliyuncs.com/images/estate-unit-gallery/b1/%E5%AE%A2%E5%8E%851.webp'
   assert.equal(

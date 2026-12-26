@@ -27,6 +27,8 @@ import {
   REQUIREMENT_FILL_ROUTE
 } from './utils/requirement-list-share.mjs'
 import { clearSessionIfApiHostChanged } from './utils/api-host-migration.mjs'
+import { BASE_URL } from './config'
+import { setEstateOssPublicBaseUrl } from './utils/estate-public-image.mjs'
 
 const ENTRY_URL = '/pages/index/index'
 const WORKSPACE_URL = '/pages/generate/generate'
@@ -66,6 +68,18 @@ function shareIdFromLaunch(options = {}) {
 		.map((item) => item.split('='))
 		.filter(([key]) => key === 'shareId')
 		.map(([, value]) => decodeURIComponent(value || ''))[0] || ''
+}
+
+function syncEstateOssPublicBase() {
+	const root = String(BASE_URL || '').replace(/\/$/, '')
+	if (!root) return
+	uni.request({
+		url: `${root}/api/system/info`,
+		success: (res) => {
+			const base = res?.data?.data?.storage?.oss_public_base_url
+			if (base) setEstateOssPublicBaseUrl(base)
+		}
+	})
 }
 
 function isDevtools() {
@@ -118,6 +132,7 @@ export default {
 	onLaunch() {
 		clearSessionIfApiHostChanged()
 		checkMiniProgramUpdate()
+		syncEstateOssPublicBase()
 	},
 	onHide() {
 		this.entryVersion += 1

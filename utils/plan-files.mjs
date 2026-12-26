@@ -49,9 +49,14 @@ export function planSharePublicPath(url) {
   return raw
 }
 
+export function newPlanRowId(index = 0) {
+  return `mp${Date.now()}${index}${Math.random().toString(36).slice(2, 8)}`
+}
+
 export function planRecordsFromUploads(uploaded, context) {
   const {
     startId,
+    rowIdFactory,
     estate,
     buildingId = '',
     province = '湖南省',
@@ -60,14 +65,22 @@ export function planRecordsFromUploads(uploaded, context) {
     productType = '',
     remark = '',
     uploader,
+    uploaderUid = '',
+    uploaderEmployeeId = '',
     uploadedAt
   } = context
   const type = String(productType || '').trim()
   const note = String(remark || '').trim()
+  const estateName = String(estate || '').trim()
+  const normalizedBuildingId =
+    buildingId != null && buildingId !== '' ? String(buildingId) : ''
   return uploaded.map((file, index) => ({
-    id: startId + index,
-    estate,
-    buildingId,
+    id:
+      typeof rowIdFactory === 'function'
+        ? rowIdFactory(index)
+        : startId + index,
+    estate: estateName,
+    buildingId: normalizedBuildingId,
     province,
     city,
     district,
@@ -80,6 +93,8 @@ export function planRecordsFromUploads(uploaded, context) {
     fileKinds: [file.kind],
     state: '上传成功',
     uploader,
+    uploaderUid: String(uploaderUid || '').trim(),
+    uploaderEmployeeId: String(uploaderEmployeeId || '').trim(),
     uploadedAt
   }))
 }

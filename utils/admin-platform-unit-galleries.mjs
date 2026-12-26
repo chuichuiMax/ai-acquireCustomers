@@ -7,7 +7,8 @@ import {
   saveUnitGalleryImages,
   saveUnitGalleryLinks
 } from './admin-platform-store.mjs'
-import { mediaUrl, publicMediaUrl } from './request.js'
+import { mediaUrl } from './request.js'
+import { estateImageOriginalUrl, estateImageThumbUrl } from './estate-public-image.mjs'
 
 export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图', '毛坯漫游', '效果漫游']
 
@@ -115,6 +116,29 @@ export function unitGalleryMaterialNeedsSpace(materialType) {
 export function unitGalleryIsRoamingMaterial(materialType) {
   const tab = String(materialType || '').trim()
   return tab === '毛坯漫游' || tab === '效果漫游'
+}
+
+/** 与 PC `web/src/constants/unitGalleryUploadRules.js` 同源 */
+export function unitGalleryUploadAllowedMediaKinds(materialType) {
+  const tab = String(materialType || '').trim()
+  if (unitGalleryIsRoamingMaterial(tab)) return new Set()
+  if (tab === '毛坯图' || tab === '效果图') return new Set(['image', 'video'])
+  if (tab === '平面图') return new Set(['image', 'video', 'pdf', 'cad'])
+  return new Set()
+}
+
+export function unitGalleryUploadFieldHint(materialType) {
+  const tab = String(materialType || '').trim()
+  if (tab === '毛坯图' || tab === '效果图') return '图片 / 视频'
+  if (tab === '平面图') return '图片 / 视频 / CAD / PDF'
+  return ''
+}
+
+export function unitGalleryItemIsShareable(item) {
+  if (unitGalleryIsRoamingMaterial(item?.materialType)) return false
+  if (String(item?.mediaType || '').toLowerCase() === 'link') return false
+  const kind = normalizeUnitGalleryMediaType(item)
+  return kind === 'image' || kind === 'video'
 }
 
 /** 与 PC `BuildingUnitFolderView` 空间选项一致 */
@@ -441,12 +465,21 @@ export function unitGalleryShareImagePath(url) {
 }
 
 /** 小程序 `<image>` / 预览用：公有路径直链，私有封面 URL 带 access_token */
-export function unitGalleryImageDisplayUrl(url) {
+export function unitGalleryImageDisplayUrl(url, baseUrl = '') {
   const raw = String(url || '').trim()
   if (!raw) return ''
   if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
   const publicPath = unitGalleryShareImagePath(raw)
-  if (publicPath.startsWith('/public/')) return publicMediaUrl(publicPath)
+  if (publicPath.startsWith('/public/')) return estateImageThumbUrl(publicPath, 480, baseUrl)
+  return mediaUrl(raw)
+}
+
+export function unitGalleryImageOriginalUrl(url, baseUrl = '') {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
+  const publicPath = unitGalleryShareImagePath(raw)
+  if (publicPath.startsWith('/public/')) return estateImageOriginalUrl(publicPath, baseUrl)
   return mediaUrl(raw)
 }
 
@@ -590,10 +623,10 @@ export function buildUnitGallerySharePayload(building = {}, folder = {}, picked 
   void unitLabel
   const images = Array.isArray(picked) ? picked : []
   const sheets = images
+    .filter((item) => unitGalleryItemIsShareable(item))
     .map((item) => {
       const media = normalizeUnitGalleryMediaType(item)
-      const kind =
-        media === 'video' ? 'video' : media === 'pdf' || media === 'cad' ? 'pdf' : 'image'
+      const kind = media === 'video' ? 'video' : 'image'
       return {
         title: String(item.name || unitImageFileLabel(item) || '图片').trim() || '图片',
         url: unitGalleryShareImagePath(item.url),

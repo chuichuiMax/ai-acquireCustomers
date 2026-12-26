@@ -110,6 +110,12 @@
 					}
 				},
 				{
+					"path": "dongtai-schedule",
+					"style": {
+						"navigationBarTitleText": "开盘交房"
+					}
+				},
+				{
 					"path": "construction-info",
 					"style": {
 						"navigationBarTitleText": "施工信息"
@@ -119,6 +125,12 @@
 					"path": "designer-profile",
 					"style": {
 						"navigationBarTitleText": "设计师"
+					}
+				},
+				{
+					"path": "designer-case",
+					"style": {
+						"navigationBarTitleText": "案例详情"
 					}
 				},
 				{

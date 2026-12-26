@@ -1,6 +1,7 @@
 /** 楼盘动态文案 / 发布人格式，与 PC BuildingDetailView 对齐 */
 
-import { publicMediaUrl, thumbUrl } from './request.js'
+import { thumbUrl } from './request.js'
+import { estateImageOriginalUrl, estateImageThumbUrl } from './estate-public-image.mjs'
 import {
   normalizeUnitGalleryStoredUrl,
   pickUnitGalleryUploadUrl
@@ -215,11 +216,16 @@ export function buildingNewsMediaUrlFromUpload(payload) {
   return path && path.startsWith('/public/') ? path : ''
 }
 
-export function buildingNewsImageDisplayUrl(url) {
+export function buildingNewsImageDisplayUrl(url, baseUrl = '') {
   const raw = String(url || '').trim()
   if (!raw) return ''
   if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
-  if (raw.startsWith('/public/')) return publicMediaUrl(raw)
-  if (/^https?:\/\//i.test(raw)) return raw
-  return publicMediaUrl(raw.startsWith('/') ? raw : `/${raw}`)
+  return estateImageThumbUrl(raw, 360, baseUrl)
+}
+
+export function buildingNewsImageOriginalUrl(url, baseUrl = '') {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
+  return estateImageOriginalUrl(raw, baseUrl)
 }

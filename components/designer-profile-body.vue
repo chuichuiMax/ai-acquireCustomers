@@ -37,7 +37,7 @@
     <view class="section section-cases">
       <text class="section-title">精选案例</text>
       <view v-if="cases.length" class="case-grid">
-        <view v-for="(item, index) in cases" :key="index" class="case-card" @click="openCase(item)">
+        <view v-for="(item, index) in cases" :key="index" class="case-card" @click="openCase(item, index)">
           <image v-if="caseThumb(item)" class="case-thumb" :src="caseThumb(item)" mode="aspectFill" />
           <view class="case-copy">
             <text class="case-title">{{ item.title || '案例' }}</text>
@@ -92,8 +92,8 @@ export default {
     caseThumb(item) {
       return remoteAsset(item?.thumb || item?.image)
     },
-    openCase(item) {
-      this.$emit('open-case', item)
+    openCase(item, index) {
+      this.$emit('open-case', item, index)
     }
   }
 }

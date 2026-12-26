@@ -1,6 +1,7 @@
 import { buildingIdOf, sameBuildingId } from './admin-platform-building-match.mjs'
 import { BUILDING_MASTER_PLANS, BUILDING_PROFILE_DEFAULT, BUILDING_UNIT_SEED } from './admin-platform-seed.mjs'
 import { albumTabsFromPhotoAlbum, masterPlanUrlFromBuilding } from './building-photo-album.mjs'
+import { estateImageOriginalUrl, estateImageThumbUrl } from './estate-public-image.mjs'
 
 /** 湖南省 14 个地级行政区（楼盘列表「所属区域」筛选） */
 export const HUNAN_PREFECTURE_CITIES = Object.freeze([
@@ -207,7 +208,9 @@ export function buildingProfile(row = {}) {
     propertyFee: detailProfileText(extra, 'propertyFee', BUILDING_PROFILE_DEFAULT.propertyFee),
     floorStatus: detailProfileText(extra, 'floorStatus', BUILDING_PROFILE_DEFAULT.floorStatus),
     openingTime: detailProfileText(extra, 'openingTime'),
-    deliveryTime: detailProfileText(extra, 'deliveryTime')
+    deliveryTime: detailProfileText(extra, 'deliveryTime'),
+    openingSchedule: Array.isArray(extra.openingSchedule) ? extra.openingSchedule : [],
+    deliverySchedule: Array.isArray(extra.deliverySchedule) ? extra.deliverySchedule : []
   }
 }
 
@@ -322,11 +325,15 @@ export function buildingMasterPlanSrc(row = {}, baseUrl = '') {
 export function buildingListMasterPlanThumb(row = {}, baseUrl = '') {
   const custom = buildingMasterPlanAssetPath(row)
   if (!custom || custom === BUILDING_ALBUM_MASTER_PLAN_DEFAULT) return ''
-  return resolveAdminPublicAsset(custom, baseUrl)
+  return estateImageThumbUrl(custom, 360, baseUrl)
 }
 
 export function unitImageSrc(unit = {}, baseUrl = '') {
-  return resolveAdminPublicAsset(unit.image, baseUrl)
+  return estateImageThumbUrl(unit.image, 480, baseUrl)
+}
+
+export function unitImagePreviewSrc(unit = {}, baseUrl = '') {
+  return estateImageOriginalUrl(unit.image, baseUrl)
 }
 
 const GENERIC_UNIT_CARD_TITLES = new Set(['户型', '户型图'])

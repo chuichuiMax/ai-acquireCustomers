@@ -92,7 +92,10 @@
 import { BASE_URL } from '../../config'
 import { mpAdminPlatformApi, mpContentApi, mpEstateBuildingApi, mpMeApi } from '../../apis/mp'
 import { compressImagePath } from '../../utils/admin-platform-news.mjs'
-import { resolveAdminPublicAsset } from '../../utils/admin-platform-buildings.mjs'
+import {
+  unitGalleryImageDisplayUrl,
+  unitGalleryImageOriginalUrl
+} from '../../utils/admin-platform-unit-galleries.mjs'
 import {
   fetchEstateBuildingById,
   findEstateBuilding,
@@ -200,12 +203,11 @@ export default {
     reloadImages() {
       if (!this.folder) return
       this.images = unitGalleryImagesForFolder(this.folder.id)
-      const visible = new Set(this.visibleImages.map((row) => row.id))
-      this.selectedIds = this.selectedIds.filter((id) => visible.has(id))
+      const known = new Set(this.images.map((row) => row.id))
+      this.selectedIds = this.selectedIds.filter((id) => known.has(id))
     },
     switchTab(tab) {
       this.activeTab = tab
-      this.selectedIds = []
     },
     fileLabel(item) {
       return unitImageFileLabel(item)
@@ -222,7 +224,7 @@ export default {
       if (!url) return ''
       if (url.startsWith('data:') || url.startsWith('wxfile://')) return url
       if (url.startsWith('/static/')) return url
-      return resolveAdminPublicAsset(url, BASE_URL)
+      return unitGalleryImageDisplayUrl(url, BASE_URL)
     },
     isSelected(id) {
       return this.selectedIds.includes(id)
@@ -235,9 +237,10 @@ export default {
       }
     },
     preview(item) {
-      const src = this.imageSrc(item)
-      if (!src) return
-      uni.previewImage({ urls: [src], current: src })
+      const url = String((item && item.url) || '').trim()
+      if (!url) return
+      const full = unitGalleryImageOriginalUrl(url, BASE_URL) || this.imageSrc(item)
+      uni.previewImage({ urls: [full], current: full })
     },
     openUpload() {
       this.uploadSlots = [null, null]
@@ -317,7 +320,8 @@ export default {
       }
     },
     generateH5() {
-      const picked = this.visibleImages.filter((item) => this.selectedIds.includes(item.id))
+      const selected = new Set(this.selectedIds)
+      const picked = this.images.filter((item) => selected.has(item.id))
       if (!picked.length) {
         uni.showToast({ title: '请选择要分享的图片', icon: 'none' })
         return

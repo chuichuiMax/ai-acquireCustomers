@@ -8,7 +8,17 @@ import { publicMediaUrl as defaultPublicMediaUrl } from './request.js'
 export function encyclopediaSheetDisplayUrl(sheet = {}, publicMediaUrl = defaultPublicMediaUrl) {
   const previewPath = String(sheet?.url || '').trim()
   if (!previewPath) return ''
-  return encyclopediaImageDisplayUrl(previewPath, publicMediaUrl, () => '')
+  const display = encyclopediaImageDisplayUrl(previewPath, publicMediaUrl, () => '')
+  if (display) return display
+  const kind = encyclopediaSheetKind(sheet)
+  if (
+    kind === 'link' &&
+    previewPath.startsWith('/public/') &&
+    /\/estate-plans\//i.test(previewPath)
+  ) {
+    return publicMediaUrl(previewPath)
+  }
+  return ''
 }
 
 export function encyclopediaShareSheetRows(sheets = [], publicMediaUrl = defaultPublicMediaUrl) {

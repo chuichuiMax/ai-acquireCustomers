@@ -190,6 +190,7 @@ import {
   sharerFromMe,
   toggleEncyclopediaPartSelection
 } from '../../utils/encyclopedia-share.mjs'
+import { ensureEncyclopediaMaterialBookingToken } from '../../utils/estate-person-share-token.mjs'
 import { encyclopediaShareCoverUrl } from '../../utils/encyclopedia-share-view.mjs'
 import { estateWechatShareImageUrl } from '../../utils/estate-share.mjs'
 import { DEFAULT_CASE_SHARE_COVER } from '../../utils/materials-logic.mjs'
@@ -310,7 +311,7 @@ export default {
       DEFAULT_CASE_SHARE_COVER
     const wechatPayload = (shareId) => ({
       title,
-      path: buildEncyclopediaMpSharePath(shareId),
+      path: buildEncyclopediaMpSharePath(shareId, this._wikiBookingToken),
       imageUrl
     })
     if (this._shareId) return wechatPayload(this._shareId)
@@ -361,6 +362,8 @@ export default {
       this._shareId = ''
       this._shareLink = ''
       this._sharePayloadKey = ''
+      this._wikiBookingToken = ''
+      this._wikiBookingKey = ''
     },
     partItems(part) {
       if (part.groups && part.groups.length) {
@@ -508,10 +511,33 @@ export default {
           parts,
           sheets
         })
-        this._shareId = extractShareId(data)
-        this._shareLink = buildEncyclopediaH5Link(BASE_URL, this._shareId)
+        const shareId = extractShareId(data)
+        if (!shareId) return false
+        let sharer = { name: '', phone: '' }
+        try {
+          sharer = sharerFromMe(await mpMeApi.get({ silentAuth: true }))
+        } catch {
+          /* ignore */
+        }
+        const bookingToken = await ensureEncyclopediaMaterialBookingToken(
+          this,
+          {
+            kind: 'encyclopedia',
+            title: this.pageTitle,
+            encyclopediaShareId: shareId,
+            sharer
+          },
+          'wiki'
+        )
+        if (!bookingToken) {
+          uni.showToast({ title: '预约分享标识生成失败', icon: 'none' })
+          return false
+        }
+        this._wikiBookingToken = bookingToken
+        this._shareId = shareId
+        this._shareLink = buildEncyclopediaH5Link(BASE_URL, shareId, bookingToken)
         this._sharePayloadKey = payloadKey
-        return Boolean(this._shareId)
+        return true
       } catch (err) {
         uni.showToast({ title: errorMessage(err) || '生成分享失败', icon: 'none' })
         return false

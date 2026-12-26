@@ -3,6 +3,9 @@ import test from 'node:test'
 
 import {
   buildUnitGallerySharePayload,
+  unitGalleryItemIsShareable,
+  unitGalleryUploadAllowedMediaKinds,
+  unitGalleryUploadFieldHint,
   buildUnitGalleryShareTitle,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
@@ -173,6 +176,16 @@ test('pickUnitGalleryUploadUrl and display urls handle PC and mp payloads', () =
   assert.ok(!display.includes('access_token'))
 })
 
+test('unit gallery upload rules by material tab', () => {
+  assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('毛坯图')], ['image', 'video'])
+  assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('效果图')], ['image', 'video'])
+  assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('平面图')], ['image', 'video', 'pdf', 'cad'])
+  assert.equal(unitGalleryUploadFieldHint('平面图'), '图片 / 视频 / CAD / PDF')
+  assert.equal(unitGalleryItemIsShareable({ materialType: '平面图', mediaType: 'pdf' }), false)
+  assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯图', mediaType: 'video' }), true)
+  assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯漫游', mediaType: 'link' }), false)
+})
+
 test('buildUnitGallerySharePayload keeps public image paths only', () => {
   const payload = buildUnitGallerySharePayload(
     { name: '新芙蓉之都' },
@@ -189,8 +202,30 @@ test('buildUnitGallerySharePayload keeps public image paths only', () => {
   )
   assert.equal(payload.sheets.length, 1)
   assert.equal(payload.sheets[0].url, '/public/ug/a.jpg')
+  assert.equal(payload.sheets[0].kind, 'image')
   assert.equal(payload.title, '新芙蓉之都236㎡装修案例毛坯图')
   assert.equal(unitGalleryShareImagePath('https://x/public/b.png'), '/public/b.png')
+
+  const withPdf = buildUnitGallerySharePayload(
+    { name: '盘' },
+    { area: '120' },
+    [
+      {
+        name: '平面1',
+        url: '/public/ug/plan.pdf',
+        materialType: '平面图',
+        mediaType: 'pdf'
+      },
+      {
+        name: '客厅1',
+        url: '/public/ug/v.mp4',
+        materialType: '毛坯图',
+        mediaType: 'video'
+      }
+    ]
+  )
+  assert.equal(withPdf.sheets.length, 1)
+  assert.equal(withPdf.sheets[0].kind, 'video')
 })
 
 test('buildUnitGalleryShareTitle uses single tab or 参考 for cross-tab picks', () => {

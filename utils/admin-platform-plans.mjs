@@ -1,5 +1,10 @@
-import { sameBuildingId } from './admin-platform-building-match.mjs'
-import { loadPlans, savePlans } from './admin-platform-store.mjs'
+import { rowMatchesBuilding, sameBuildingId } from './admin-platform-building-match.mjs'
+import {
+  loadPlans,
+  loadPlansRaw,
+  rememberDeletedRow,
+  savePlans
+} from './admin-platform-store.mjs'
 import { earlyProductTypeLabel } from './early-stage-product.mjs'
 import { planKindFromFileName, planSharePublicPath } from './plan-files.mjs'
 
@@ -11,12 +16,7 @@ export function planDemoFileName(building = {}) {
 }
 
 export function plansForBuilding(building = {}) {
-  const all = loadPlans()
-  const estate = String(building.name || '').trim()
-  const id = building.id
-  const byEstate = all.filter((row) => row.estate === estate)
-  if (byEstate.length) return byEstate
-  return all.filter((row) => sameBuildingId(row.buildingId, id))
+  return loadPlans().filter((row) => rowMatchesBuilding(row, building))
 }
 
 export function pickPrimaryPlan(plans) {
@@ -85,30 +85,90 @@ export function planShareLinkTitle(plan = {}, building = {}) {
   return estate ? `${estate}前期产品` : '前期产品'
 }
 
+export function planHasShareableFiles(plan = {}) {
+  return planFileEntries(plan).some((file) => {
+    const url = planSharePublicPath(file?.url || plan.fileUrl || '')
+    return url.startsWith('/public/')
+  })
+}
+
+/** 分享前：从本地库按 id 补回丢失的 fileUrl / files（bundle 合并时常保留较新但无 URL 的行） */
+export function enrichPlansWithPublicFiles(plans = []) {
+  const byId = new Map(loadPlans().map((row) => [String(row.id), row]))
+  return (Array.isArray(plans) ? plans : []).map((plan) => {
+    const stored = byId.get(String(plan.id))
+    if (!stored) return plan
+    const merged = { ...stored, ...plan }
+    if (planHasShareableFiles(plan)) return merged
+    if (planHasShareableFiles(stored)) {
+      return {
+        ...merged,
+        fileName: merged.fileName || stored.fileName,
+        fileUrl: stored.fileUrl || merged.fileUrl,
+        files: stored.files || merged.files
+      }
+    }
+    return merged
+  })
+}
+
 function planSheetKindFromMedia(mediaKind, url) {
-  if (mediaKind === 'image' || mediaKind === 'video' || mediaKind === 'pdf') return mediaKind
+  const name = String(url || '').split('/').pop() || ''
+  const byUrl = planKindFromFileName(name)
+  if (byUrl === 'image' || byUrl === 'pdf') return byUrl
+  if (byUrl === 'word' || byUrl === 'excel' || byUrl === 'ppt' || byUrl === 'cad') return 'link'
+  const kind = String(mediaKind || '').trim().toLowerCase()
+  if (kind === 'image' || kind === 'video' || kind === 'pdf') return kind
   if (/\.(docx?|xlsx?|pptx?|dwg|dxf)$/i.test(String(url || ''))) return 'link'
   return 'image'
 }
 
-/** 勾选前期产品 → 百科 createShare（访客用 getShare 打开，与案例分享同链路） */
-export function buildPlanEncyclopediaSharePayload(plan = {}, building = {}) {
-  const estate = String(building.name || plan.estate || '').trim()
-  const productType = earlyProductTypeLabel(plan)
-  const displayName = planFileDisplayName(plan)
-  const file = planFileEntries(plan)[0]
-  const url = planSharePublicPath(file?.url || plan.fileUrl || '')
-  const mediaKind = planMediaKind(plan)
+function planSharePartsFromPicked(plans = [], building = {}) {
+  const rows = Array.isArray(plans) ? plans.filter(Boolean) : []
+  if (!rows.length) return []
+  const estate = String(building.name || rows[0]?.estate || '').trim()
+  const types = new Set(rows.map((row) => earlyProductTypeLabel(row)).filter((t) => t && t !== '—'))
+  const productType =
+    types.size === 1 ? [...types][0] : types.size > 1 ? '前期产品' : earlyProductTypeLabel(rows[0])
+  const fileLines = rows.map((plan) => `文件：${planFileDisplayName(plan)}`).join('\n')
+  return [
+    {
+      title: '前期产品',
+      items: [
+        {
+          title: productType || '前期产品',
+          content: `楼盘：${estate || '—'}\n${fileLines}`
+        }
+      ]
+    }
+  ]
+}
+
+/** 勾选一条或多条前期产品 → 百科 createShare */
+export function buildPlanEncyclopediaSharePayload(planOrPlans = {}, building = {}) {
+  const picked = Array.isArray(planOrPlans) ? planOrPlans.filter(Boolean) : [planOrPlans].filter(Boolean)
+  const plans = enrichPlansWithPublicFiles(picked)
   const sheets = []
-  if (url && url.startsWith('/public/')) {
-    sheets.push({
-      title: displayName,
-      url,
-      kind: planSheetKindFromMedia(mediaKind, url)
-    })
+  const seen = new Set()
+  for (const plan of plans) {
+    const displayName = planFileDisplayName(plan)
+    for (const file of planFileEntries(plan)) {
+      const url = planSharePublicPath(file.url || plan.fileUrl || '')
+      const mediaKind = String(file.kind || '').trim().toLowerCase() || planMediaKind(plan)
+      if (!url || !url.startsWith('/public/') || seen.has(url)) continue
+      seen.add(url)
+      sheets.push({
+        title: displayName,
+        url,
+        kind: planSheetKindFromMedia(mediaKind, url)
+      })
+    }
   }
-  const title = estate && productType ? `${estate} · ${productType}` : planShareLinkTitle(plan, building)
-  return { title, parts: [], sheets }
+  return {
+    title: planShareLinkTitle(plans[0] || {}, building),
+    parts: planSharePartsFromPicked(plans, building),
+    sheets
+  }
 }
 
 /** @deprecated 请使用百科分享链接（createShare + buildEncyclopediaH5Link） */
@@ -133,10 +193,20 @@ export function filterPlans(rows, { productTypeFilter = '全部' } = {}) {
   return list.filter((row) => earlyProductTypeLabel(row) === filter)
 }
 
+export function removeEarlyStagePlanForBuilding(buildingId, estateName, planId) {
+  const id = String(planId ?? '')
+  if (!id) return false
+  const building = { id: buildingId, name: estateName }
+  const next = plansForBuilding(building).filter((row) => String(row.id) !== id)
+  rememberDeletedRow('plans', id)
+  return savePlansForBuilding(buildingId, estateName, next)
+}
+
 export function savePlansForBuilding(buildingId, estateName, rows) {
   const id = String(buildingId ?? '')
   const name = String(estateName || '').trim()
-  const others = loadPlans().filter((row) => {
+  // 必须用未过滤墓碑的原始列表保留其它楼盘方案；仅用 loadPlans() 时墓碑较多会导致 others 为空并整表覆盖。
+  const others = loadPlansRaw().filter((row) => {
     const sameBuilding = Boolean(id) && sameBuildingId(row.buildingId, id)
     const sameEstate = Boolean(name) && String(row.estate || '').trim() === name
     return !sameBuilding && !sameEstate
