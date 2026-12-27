@@ -58,6 +58,13 @@ test('drafts, jobs, result comparison, and photo-album download use the image-de
   assert.match(page, /uni\.saveImageToPhotosAlbum/)
 })
 
+test('result grid uses thumbnails while preview and download keep the original file', () => {
+  assert.match(page, /:src="resultThumbUrl\(item\)"/)
+  assert.match(page, /resultThumbUrl\(item\) \{ return galleryThumbUrl\(item, 720\)/)
+  assert.match(page, /previewResult\(item\) \{ const url = this\.resultOriginalUrl\(item\)/)
+  assert.match(page, /downloadResult\(item\) \{\r?\n      const url = this\.resultOriginalUrl\(item\)/)
+})
+
 test('completed tasks refresh both generated results and the image-design gallery', () => {
   const method = page.match(/async refreshTasks\(\) \{([\s\S]*?)\r?\n    \},\r?\n    async retryTask/)
   assert.ok(method)
