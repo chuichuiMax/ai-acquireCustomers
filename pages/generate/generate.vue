@@ -291,7 +291,13 @@
         @update:styleFilter="onGalleryStyleFilter"
         @select="openGallery($event.id)"
       />
-      <scroll-view v-else class="gallery-body" scroll-y>
+      <scroll-view
+        v-else
+        class="gallery-body"
+        scroll-y
+        :lower-threshold="80"
+        @scrolltolower="loadMoreGalleryItems"
+      >
         <view class="gallery-body-inner">
           <view v-if="galleryParent" class="gallery-back" @click="openGallery(galleryParent.id)">
             返回 {{ galleryParent.name }}
@@ -320,7 +326,9 @@
               <text v-if="isGalleryImageUsed(item)" class="used-badge">已使用</text>
             </view>
           </view>
-          <text v-if="!galleryLoading && !visibleGalleryItems.length && !visibleGalleryChildren.length" class="empty">
+          <text v-if="galleryLoading && !galleryItems.length" class="empty">正在加载图片…</text>
+          <text v-else-if="galleryLoadingMore" class="empty">正在加载更多…</text>
+          <text v-else-if="!galleryLoading && !visibleGalleryItems.length && !visibleGalleryChildren.length" class="empty">
             该图库暂无图片，可返回后点上传图片
           </text>
         </view>
@@ -347,7 +355,7 @@ import { downloadMediaToTempFile, errorMessage, galleryThumbUrl, mediaUrl, thumb
 import { internalPageMixin } from '../../utils/internal-access'
 import { consumeVideoReuseDraft } from '../../utils/mp-video-form.mjs'
 import { contentTypeIcon } from '../../utils/generate-content-type-icons'
-import { isGalleryItemUsed, loadAllGalleryItems } from '../../utils/gallery-items.mjs'
+import { isGalleryItemUsed } from '../../utils/gallery-items.mjs'
 import { saveActiveGeneration } from '../../utils/active-generation.mjs'
 import { formatContentRequestJson } from '../../utils/content-request-payload.mjs'
 import { buildDirectProductionSelection, mapNrlxToCtCode } from '../../utils/mp-direct-production.mjs'
@@ -511,6 +519,10 @@ export default {
       galleryBuildingQuery: '',
       galleryItems: [],
       galleryLoading: false,
+      galleryLoadingMore: false,
+      galleryPage: 0,
+      galleryHasMore: false,
+      galleryLoadSeq: 0,
       photos: [],
       maxPhotos: MAX_PHOTOS,
       uploadCategoryId: 'uncategorized',
@@ -700,6 +712,12 @@ export default {
     if (!(await this.ensureInternalAccess())) return
     this.loadSchema()
   },
+  onHide() {
+    this.cancelGalleryLoad()
+  },
+  onUnload() {
+    this.cancelGalleryLoad()
+  },
   async onShow() {
     if (!(await this.ensureInternalAccess())) return
     const reuseDraft = consumeVideoReuseDraft()
@@ -719,6 +737,7 @@ export default {
       return
     }
     if (!this.schemaLoaded && !this.schemaLoading) this.loadSchema()
+    this.resumeGalleryLoad()
   },
   watch: {
     contentTypeCode() {
@@ -1378,9 +1397,26 @@ export default {
       this.coverGalleryId = ''
     },
     closeGallery() {
+      this.cancelGalleryLoad()
+      this.resetGalleryItems()
       this.galleryOpen = false
       this.galleryStyleFilter = '全部'
       this.galleryBuildingQuery = ''
+    },
+    cancelGalleryLoad() {
+      this.galleryLoadSeq += 1
+      this.galleryLoading = false
+      this.galleryLoadingMore = false
+    },
+    resetGalleryItems() {
+      this.galleryItems = []
+      this.galleryPage = 0
+      this.galleryHasMore = false
+    },
+    resumeGalleryLoad() {
+      if (!this.galleryOpen || !this.galleryId || this.caseGalleryFolderPickActive) return
+      if (this.galleryLoading || this.galleryLoadingMore || this.galleryItems.length) return
+      this.loadGalleryItems(true)
     },
     onGalleryStyleFilter(style) {
       this.galleryStyleFilter = style || '全部'
@@ -1401,19 +1437,53 @@ export default {
       this.closeGallery()
     },
     async openGallery(galleryId) {
+      if (
+        galleryId === this.galleryId &&
+        this.galleryOpen &&
+        (this.galleryLoading || this.galleryLoadingMore)
+      ) {
+        return
+      }
+      this.cancelGalleryLoad()
       this.galleryId = galleryId
       this.galleryOpen = true
-      this.galleryLoading = true
-      this.galleryItems = []
+      this.resetGalleryItems()
+      if (this.caseGalleryFolderPickActive) return
+      await this.loadGalleryItems(true)
+    },
+    async loadGalleryItems(reset = false) {
+      if (!this.galleryId || this.caseGalleryFolderPickActive) return
+      if (!reset && (!this.galleryHasMore || this.galleryLoading || this.galleryLoadingMore)) return
+      const loadSeq = this.galleryLoadSeq
+      const galleryId = this.galleryId
+      const page = reset ? 1 : this.galleryPage + 1
+      if (reset) this.galleryLoading = true
+      else this.galleryLoadingMore = true
       try {
-        this.galleryItems = await loadAllGalleryItems((params) =>
-          mpContentApi.galleryItems(galleryId, '', params)
-        )
+        const data = await mpContentApi.galleryItems(galleryId, '', {
+          page,
+          page_size: 30
+        })
+        if (loadSeq !== this.galleryLoadSeq || galleryId !== this.galleryId) return
+        const incoming = Array.isArray(data.items) ? data.items : []
+        this.galleryItems = reset
+          ? incoming
+          : this.galleryItems.concat(incoming.filter((item) => !this.galleryItems.some((row) => row.id === item.id)))
+        this.galleryPage = page
+        const total = Number(data.total)
+        this.galleryHasMore = Number.isFinite(total) ? this.galleryItems.length < total : incoming.length >= 30
       } catch (error) {
+        if (loadSeq !== this.galleryLoadSeq || galleryId !== this.galleryId) return
         uni.showToast({ title: errorMessage(error), icon: 'none' })
       } finally {
-        this.galleryLoading = false
+        if (loadSeq === this.galleryLoadSeq) {
+          this.galleryLoading = false
+          this.galleryLoadingMore = false
+        }
       }
+    },
+    loadMoreGalleryItems() {
+      this.loadGalleryItems(false)
     },
     selectGalleryItem(item) {
       if (this.isGalleryImageUsed(item)) {
@@ -1638,6 +1708,7 @@ export default {
         const data = await mpContentApi.compileBrief(payload)
         saveActiveGeneration(data.task_id, this.serviceEntry)
         this.pendingDraftReset = true
+        this.closeGallery()
         uni.navigateTo({
           url: `/subpages/generate/locked?task_id=${data.task_id}&service_entry=${encodeURIComponent(this.serviceEntry)}`
         })
