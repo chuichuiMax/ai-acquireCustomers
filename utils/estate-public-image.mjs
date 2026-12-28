@@ -30,6 +30,20 @@ function stripProcessQuery(url) {
   return String(url).split('?')[0].split('#')[0]
 }
 
+/** 微信小程序等环境 `new URL()` 可能不可用，用正则兜底解析 pathname */
+export function pathnameFromAbsoluteUrl(url) {
+  const text = stripProcessQuery(url).trim()
+  if (!/^https?:\/\//i.test(text)) return ''
+  try {
+    const pathname = new URL(text).pathname || ''
+    if (pathname) return pathname
+  } catch {
+    /* regex fallback */
+  }
+  const matched = /^https?:\/\/[^/?#]+(\/[^?#]*)/i.exec(text)
+  return matched && matched[1] ? matched[1] : ''
+}
+
 function normalizeStoredPath(path) {
   const raw = String(path || '').trim()
   if (!raw) return ''
@@ -39,12 +53,9 @@ function normalizeStoredPath(path) {
   }
   if (raw.startsWith('/public/')) return raw.split('?')[0]
   if (/^https?:\/\//i.test(raw)) {
-    try {
-      const { pathname } = new URL(raw)
-      if (pathname.startsWith('/public/')) return pathname
-    } catch {
-      return raw
-    }
+    const pathname = pathnameFromAbsoluteUrl(raw)
+    if (pathname.startsWith('/public/')) return pathname
+    if (pathname) return pathname
     return raw.split('?')[0]
   }
   const key = raw.replace(/^\/+/, '')
@@ -58,23 +69,14 @@ export function estatePublicSitePath(path) {
   if (!raw || LOCAL_PREVIEW_RE.test(raw)) return raw
   if (raw.startsWith('/public/')) return raw
   if (/^https?:\/\//i.test(raw)) {
-    try {
-      const { pathname } = new URL(raw)
-      if (pathname.startsWith('/public/')) return pathname
+    const pathname = pathnameFromAbsoluteUrl(raw)
+    if (pathname.startsWith('/public/')) return pathname
+    if (pathname) {
       for (const marker of ESTATE_PUBLIC_MARKERS) {
         const idx = pathname.indexOf(marker)
         if (idx >= 0) return `/public${pathname.slice(idx)}`
       }
-      const bare = (pathname || '').replace(/^\/+/, '')
-      for (const marker of ESTATE_PUBLIC_MARKERS) {
-        const m = marker.startsWith('/') ? marker.slice(1) : marker
-        if (bare.includes(m.replace(/\/$/, ''))) {
-          const pos = bare.indexOf(m.replace(/^\//, '').split('/')[0])
-          if (pos >= 0) return `/public/${bare.slice(pos)}`
-        }
-      }
-    } catch {
-      return raw
+      if (/^\/(images|videos|files)\//.test(pathname)) return `/public${pathname}`
     }
     return raw
   }

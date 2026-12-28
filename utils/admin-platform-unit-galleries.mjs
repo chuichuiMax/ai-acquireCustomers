@@ -8,7 +8,12 @@ import {
   saveUnitGalleryLinks
 } from './admin-platform-store.mjs'
 import { mediaUrl } from './request.js'
-import { estateImageOriginalUrl, estateImageThumbUrl } from './estate-public-image.mjs'
+import {
+  estateImageOriginalUrl,
+  estateImageThumbUrl,
+  estatePublicSitePath,
+  pathnameFromAbsoluteUrl
+} from './estate-public-image.mjs'
 
 export const UNIT_GALLERY_MATERIAL_TABS = ['毛坯图', '效果图', '平面图', '毛坯漫游', '效果漫游']
 
@@ -135,14 +140,14 @@ export function unitGalleryUploadFieldHint(materialType) {
 }
 
 /** 与 PC `web/src/constants/unitGalleryUploadRules.js` 同源 */
-export const UNIT_GALLERY_IMAGE_MAX_BYTES = 5 * 1024 * 1024
+export const UNIT_GALLERY_IMAGE_MAX_BYTES = 20 * 1024 * 1024
 export const UNIT_GALLERY_VIDEO_MAX_BYTES = 200 * 1024 * 1024
 export const UNIT_GALLERY_DOC_MAX_BYTES = 500 * 1024 * 1024
 
 export function unitGalleryUploadSizeHint(materialType) {
   const tab = String(materialType || '').trim()
   if (tab === '毛坯图' || tab === '效果图' || tab === '平面图') {
-    return '图片≤5MB、视频≤200MB'
+    return '图片≤20MB、视频≤200MB'
   }
   return ''
 }
@@ -167,7 +172,7 @@ export function unitGalleryUploadSizeLimitBytes(kind) {
 export function unitGalleryUploadTooLargeMessage(kind) {
   const mediaKind = String(kind || '').toLowerCase()
   if (mediaKind === 'video') return '视频大小不能超过 200MB'
-  if (mediaKind === 'image') return '图片大小不能超过 5MB'
+  if (mediaKind === 'image') return '图片大小不能超过 20MB'
   if (['pdf', 'word', 'excel', 'ppt', 'cad'].includes(mediaKind)) return '文件大小不能超过 500MB'
   return '文件过大'
 }
@@ -268,10 +273,26 @@ export function normalizeUnitGalleryMediaType(item = {}) {
   return 'image'
 }
 
+export function unitGalleryRowMediaUrl(row = {}) {
+  const candidates = [row.url, row.image, row.imageUrl, row.image_url, row.fileUrl, row.file_url]
+  for (const value of candidates) {
+    const text = String(value || '').trim()
+    if (text) return text
+  }
+  return ''
+}
+
+function unitGallerySharePathReady(url) {
+  const path = unitGalleryShareImagePath(url)
+  return Boolean(path && path.startsWith('/public/'))
+}
+
 export function normalizeUnitGalleryImageRow(row = {}) {
+  const url = normalizeUnitGalleryStoredUrl(unitGalleryRowMediaUrl(row))
   return {
     ...row,
-    mediaType: normalizeUnitGalleryMediaType(row)
+    url,
+    mediaType: normalizeUnitGalleryMediaType({ ...row, url })
   }
 }
 
@@ -481,30 +502,47 @@ export function buildUnitGalleryH5ShareLink(building = {}, folder = {}, imageIds
   return `${root}/h5/demo/building-unit-gallery?buildingId=${encodeURIComponent(bid)}&folderId=${encodeURIComponent(fid)}&imageIds=${ids}`
 }
 
-/** 与 PC `BuildingUnitFolderView.shareImagePath` 一致：百科分享只接受 `/public/` 路径 */
+/** 与后端 `public_storage_site_path` / PC `shareImagePath` 一致 */
 export function unitGalleryShareImagePath(url) {
   let raw = String(url || '').split('?')[0].split('#')[0].trim()
   if (!raw) return raw
-  if (raw.startsWith('/public/http')) {
-    return unitGalleryShareImagePath(raw.slice('/public/'.length))
+  for (let i = 0; i < 8; i += 1) {
+    const next = unitGalleryShareImagePathOnce(raw)
+    if (next === raw) break
+    raw = next
+  }
+  const site = estatePublicSitePath(raw)
+  if (site && site.startsWith('/public/')) return site
+  return raw
+}
+
+function unitGalleryShareImagePathOnce(raw) {
+  if (raw.startsWith('/public/http://') || raw.startsWith('/public/https://')) {
+    return unitGalleryShareImagePathOnce(raw.slice('/public/'.length))
   }
   if (raw.startsWith('/public/')) return raw
-  try {
-    if (/^https?:\/\//i.test(raw)) {
-      const { pathname } = new URL(raw)
-      if (pathname.startsWith('/public/')) return pathname
+  if (/^https?:\/\//i.test(raw)) {
+    const pathname = pathnameFromAbsoluteUrl(raw)
+    if (pathname.startsWith('/public/')) return pathname
+    if (pathname) {
       for (const marker of [
         '/images/estate-unit-gallery/',
         '/videos/estate-unit-gallery/',
-        '/files/estate-unit-gallery/'
+        '/files/estate-unit-gallery/',
+        '/images/estate-',
+        '/videos/estate-',
+        '/files/estate-',
+        '/estate-huxing/',
+        '/estate-plans/'
       ]) {
         const idx = pathname.indexOf(marker)
         if (idx >= 0) return `/public${pathname.slice(idx)}`
       }
+      if (/^\/(images|videos|files)\//.test(pathname)) return `/public${pathname}`
     }
-  } catch {
     return raw
   }
+  if (/^(images|videos|files)\//.test(raw)) return `/public/${raw.replace(/^\/+/, '')}`
   if (/^(images|videos|files)\/estate-unit-gallery\//.test(raw)) return `/public/${raw}`
   if (raw.startsWith('public/')) return `/${raw}`
   return raw
@@ -529,7 +567,15 @@ export function unitGalleryImageOriginalUrl(url, baseUrl = '') {
   return mediaUrl(raw)
 }
 
-/** 户型图库上传：与 PC `userApi.uploadImage` 返回字段一致，并兼容旧版 uploadCover */
+function pickFirstUploadUrl(...values) {
+  for (const value of values) {
+    const text = String(value || '').trim()
+    if (text) return text
+  }
+  return ''
+}
+
+/** 户型图库上传：与 PC `uploadUnitGalleryMedia`、MP `unit-gallery-images/upload` 返回字段一致 */
 export function pickUnitGalleryUploadUrl(payload) {
   let body = payload
   if (typeof body === 'string') {
@@ -540,15 +586,37 @@ export function pickUnitGalleryUploadUrl(payload) {
     }
   }
   if (!body || typeof body !== 'object') return ''
-  const asset = body.asset || (body.data && body.data.asset)
-  return String(
-    body.image_url ||
-      body.url ||
-      body.path ||
-      (asset && (asset.image_url || asset.public_url || asset.file_url)) ||
-      (body.data && (body.data.image_url || body.data.url)) ||
-      ''
-  ).trim()
+  const data = body.data && typeof body.data === 'object' && !Array.isArray(body.data) ? body.data : null
+  const asset = body.asset || (data && data.asset)
+  return pickFirstUploadUrl(
+    body.public_path,
+    body.public_url,
+    body.publicPath,
+    body.image_url,
+    body.url,
+    body.path,
+    data && data.public_path,
+    data && data.public_url,
+    data && data.image_url,
+    data && data.url,
+    asset && asset.public_path,
+    asset && asset.public_url,
+    asset && asset.image_url,
+    asset && asset.file_url
+  )
+}
+
+/** 上传响应 → 图库记录用 `/public/...` 相对路径（与 PC `normalizeUnitGalleryStoredUrl` 一致） */
+export function unitGalleryUploadStoredUrl(payload) {
+  const picked = pickUnitGalleryUploadUrl(payload)
+  if (!picked) return ''
+  const normalized = normalizeUnitGalleryStoredUrl(picked)
+  if (normalized.startsWith('/public/')) return normalized
+  const fromShare = unitGalleryShareImagePath(picked)
+  if (fromShare.startsWith('/public/')) return fromShare
+  const pathname = pathnameFromAbsoluteUrl(picked)
+  if (pathname.startsWith('/public/')) return pathname
+  return ''
 }
 
 export function unitGalleryMediaTypeFromUpload(payload) {
@@ -664,6 +732,46 @@ export function buildUnitGalleryShareTitle(building = {}, folder = {}, picked = 
   return title || '装修案例参考'
 }
 
+/** 分享前诊断：为何勾选项无法进入百科分享 sheets */
+export function unitGalleryShareSelectionDiagnostics(picked = []) {
+  const rows = Array.isArray(picked) ? picked : []
+  let unsupported = 0
+  let badUrl = 0
+  let shareable = 0
+  for (const item of rows) {
+    if (!unitGalleryItemIsShareable(item)) {
+      unsupported += 1
+      continue
+    }
+    const path = unitGalleryShareImagePath(unitGalleryRowMediaUrl(item))
+    if (path && path.startsWith('/public/')) shareable += 1
+    else badUrl += 1
+  }
+  return { total: rows.length, shareable, unsupported, badUrl }
+}
+
+export function unitGalleryShareEmptyToast(diagnostics = {}) {
+  const total = Number(diagnostics.total) || 0
+  const shareable = Number(diagnostics.shareable) || 0
+  const unsupported = Number(diagnostics.unsupported) || 0
+  const badUrl = Number(diagnostics.badUrl) || 0
+  if (!total) return '请选择要分享的素材'
+  if (shareable > 0) return ''
+  if (unsupported === total) {
+    return '所选均为漫游或平面文档，分享页仅支持图片与视频，请改选毛坯图/效果图中的素材'
+  }
+  if (unsupported > 0 && badUrl > 0) {
+    return `已选 ${total} 项：${unsupported} 项漫游/文档不可分享，其余地址无效，请只勾选已上传的图片或视频`
+  }
+  if (unsupported > 0) {
+    return `已选 ${total} 项，其中 ${unsupported} 项为漫游/文档不可分享；请取消勾选或另选图片/视频`
+  }
+  if (badUrl > 0) {
+    return '所选图片/视频未写入公有图库，请在本页重新上传后再分享'
+  }
+  return '分享链接仅支持图片与视频，请勾选对应素材或确认已上传至公有存储'
+}
+
 /** 勾选户型图 → `mpEncyclopediaApi.createShare` 请求体（与 PC `shareSelected` 一致） */
 export function buildUnitGallerySharePayload(building = {}, folder = {}, picked = [], unitLabel = '') {
   void unitLabel
@@ -675,7 +783,7 @@ export function buildUnitGallerySharePayload(building = {}, folder = {}, picked 
       const kind = media === 'video' ? 'video' : 'image'
       return {
         title: String(item.name || unitImageFileLabel(item) || '图片').trim() || '图片',
-        url: unitGalleryShareImagePath(item.url),
+        url: unitGalleryShareImagePath(unitGalleryRowMediaUrl(item)),
         kind
       }
     })
@@ -732,6 +840,16 @@ function unitGalleryRowRevision(row) {
   return updated > uploaded ? updated : uploaded
 }
 
+function pickPreferredUnitGalleryMergeRow(existing, incoming) {
+  const left = normalizeUnitGalleryImageRow(existing)
+  const right = normalizeUnitGalleryImageRow(incoming)
+  const leftReady = unitGallerySharePathReady(unitGalleryRowMediaUrl(left))
+  const rightReady = unitGallerySharePathReady(unitGalleryRowMediaUrl(right))
+  if (leftReady && !rightReady) return left
+  if (rightReady && !leftReady) return right
+  return unitGalleryRowRevision(right) > unitGalleryRowRevision(left) ? right : left
+}
+
 function mergeUnitGalleryFolderRows(local, remote) {
   const byKey = new Map()
   for (const row of [...(local || []), ...(remote || [])]) {
@@ -742,7 +860,7 @@ function mergeUnitGalleryFolderRows(local, remote) {
       byKey.set(key, row)
       continue
     }
-    byKey.set(key, unitGalleryRowRevision(row) > unitGalleryRowRevision(existing) ? row : existing)
+    byKey.set(key, pickPreferredUnitGalleryMergeRow(existing, row))
   }
   const merged = []
   const seen = new Set()

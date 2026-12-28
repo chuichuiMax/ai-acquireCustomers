@@ -4,8 +4,11 @@ import test from 'node:test'
 import {
   buildUnitGallerySharePayload,
   unitGalleryItemIsShareable,
+  unitGalleryShareSelectionDiagnostics,
+  unitGalleryShareEmptyToast,
   unitGalleryUploadAllowedMediaKinds,
   unitGalleryUploadFieldHint,
+  UNIT_GALLERY_IMAGE_MAX_BYTES,
   UNIT_GALLERY_VIDEO_MAX_BYTES,
   unitGalleryUploadFileWithinSizeLimit,
   unitGalleryUploadTooLargeMessage,
@@ -32,6 +35,7 @@ import {
   mergeUnitGalleryImagesFromServer,
   unitGalleryShareImagePath,
   pickUnitGalleryUploadUrl,
+  unitGalleryUploadStoredUrl,
   normalizeUnitGalleryStoredUrl,
   normalizeUnitGalleryLinkUrl,
   filterUnitGalleryFolders,
@@ -170,6 +174,32 @@ test('pickUnitGalleryUploadUrl and display urls handle PC and mp payloads', () =
     '/public/images/u/1.jpg'
   )
   assert.equal(
+    pickUnitGalleryUploadUrl({
+      success: true,
+      data: { image_url: 'https://ai.hi-run.net/public/images/estate-unit-gallery/u1.jpg' }
+    }),
+    'https://ai.hi-run.net/public/images/estate-unit-gallery/u1.jpg'
+  )
+  assert.equal(
+    pickUnitGalleryUploadUrl({ public_path: '/public/videos/estate-unit-gallery/v1.mp4' }),
+    '/public/videos/estate-unit-gallery/v1.mp4'
+  )
+  assert.equal(
+    unitGalleryUploadStoredUrl({
+      image_url: 'https://ai.hi-run.net/public/images/estate-unit-gallery/u1.jpg',
+      mediaType: 'image'
+    }),
+    '/public/images/estate-unit-gallery/u1.jpg'
+  )
+  assert.equal(
+    unitGalleryUploadStoredUrl({
+      success: true,
+      url: 'https://ai.hi-run.net/public/images/estate-unit-gallery/030a8f7c-4a0f-4087-9103-abcd.jpg',
+      mediaType: 'image'
+    }),
+    '/public/images/estate-unit-gallery/030a8f7c-4a0f-4087-9103-abcd.jpg'
+  )
+  assert.equal(
     pickUnitGalleryUploadUrl({ asset: { file_url: '/api/mp/content/covers/x/file' } }),
     '/api/mp/content/covers/x/file'
   )
@@ -184,6 +214,7 @@ test('unit gallery upload rules by material tab', () => {
   assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('效果图')], ['image', 'video'])
   assert.deepEqual([...unitGalleryUploadAllowedMediaKinds('平面图')], ['image', 'video', 'pdf', 'cad'])
   assert.equal(unitGalleryUploadFieldHint('平面图'), '图片 / 视频 / CAD / PDF')
+  assert.equal(UNIT_GALLERY_IMAGE_MAX_BYTES, 20 * 1024 * 1024)
   assert.equal(UNIT_GALLERY_VIDEO_MAX_BYTES, 200 * 1024 * 1024)
   assert.equal(
     unitGalleryUploadTooLargeMessage('video'),
@@ -200,6 +231,23 @@ test('unit gallery upload rules by material tab', () => {
   assert.equal(unitGalleryItemIsShareable({ materialType: '平面图', mediaType: 'pdf' }), false)
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯图', mediaType: 'video' }), true)
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯漫游', mediaType: 'link' }), false)
+})
+
+test('unitGalleryShareSelectionDiagnostics explains empty share', () => {
+  const roamOnly = unitGalleryShareSelectionDiagnostics([
+    { materialType: '毛坯漫游', mediaType: 'link', url: 'https://vr.example.com/a' },
+    { materialType: '效果漫游', mediaType: 'link', url: 'https://vr.example.com/b' }
+  ])
+  assert.equal(roamOnly.shareable, 0)
+  assert.equal(roamOnly.unsupported, 2)
+  assert.match(unitGalleryShareEmptyToast(roamOnly), /漫游/)
+
+  const mix = unitGalleryShareSelectionDiagnostics([
+    { materialType: '效果图', url: '/public/images/estate-unit-gallery/a.jpg' },
+    { materialType: '毛坯漫游', mediaType: 'link', url: 'https://vr.example.com/a' }
+  ])
+  assert.equal(mix.shareable, 1)
+  assert.equal(mix.unsupported, 1)
 })
 
 test('buildUnitGallerySharePayload keeps public image paths only', () => {
@@ -221,6 +269,12 @@ test('buildUnitGallerySharePayload keeps public image paths only', () => {
   assert.equal(payload.sheets[0].kind, 'image')
   assert.equal(payload.title, '新芙蓉之都236㎡装修案例毛坯图')
   assert.equal(unitGalleryShareImagePath('https://x/public/b.png'), '/public/b.png')
+  assert.equal(
+    unitGalleryShareImagePath(
+      'http://172.16.103.15:9000/images/tiechuideUId/e01f947f-0a85-4f09-b5bf-43da094d0da6.jpg'
+    ),
+    '/public/images/tiechuideUId/e01f947f-0a85-4f09-b5bf-43da094d0da6.jpg'
+  )
 
   const withPdf = buildUnitGallerySharePayload(
     { name: '盘' },

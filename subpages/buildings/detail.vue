@@ -55,7 +55,7 @@
             @tap="openDongtaiSchedule(dongtaiOpeningKind)"
           >
             <text class="info-label">开盘时间</text>
-            <text class="info-value dongtai-date">{{ profile.openingTime }} ›</text>
+            <text class="info-value dongtai-date">{{ estateProfile.openingTime }} ›</text>
           </view>
           <view
             v-if="deliveryScheduleCount"
@@ -63,7 +63,7 @@
             @tap="openDongtaiSchedule(dongtaiDeliveryKind)"
           >
             <text class="info-label">交房时间</text>
-            <text class="info-value dongtai-date">{{ profile.deliveryTime }} ›</text>
+            <text class="info-value dongtai-date">{{ estateProfile.deliveryTime }} ›</text>
           </view>
         </view>
 
@@ -591,6 +591,9 @@ export default {
     deliveryScheduleCount() {
       return scheduleRowsFromProfile(this.building?.detailProfile, DONGTAI_KIND_DELIVERY).length
     },
+    estateProfile() {
+      return this.profile || buildingProfile(this.building || {}) || {}
+    },
     dongtaiOpeningKind() {
       return DONGTAI_KIND_OPENING
     },
@@ -759,12 +762,14 @@ export default {
         const cached = typeof raw === 'string' ? JSON.parse(raw) : raw
         if (cached && String(cached.id) === String(id)) {
           this.building = normalizeEstateBuildingRow(cached)
+          this.profile = buildingProfile(this.building)
         }
       } catch {
         /* ignore */
       }
       if (!this.building) {
         this.building = findEstateBuilding(loadBuildingsCached().map(normalizeEstateBuildingRow), id)
+        if (this.building) this.profile = buildingProfile(this.building)
       }
       try {
         const fresh = await fetchEstateBuildingById((buildingId) => mpEstateBuildingApi.get(buildingId), id)

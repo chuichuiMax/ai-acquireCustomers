@@ -324,6 +324,8 @@ import {
   appendUnitGalleryImages,
   buildUnitGallerySharePayload,
   buildUnitGalleryShareTitle,
+  unitGalleryShareSelectionDiagnostics,
+  unitGalleryShareEmptyToast,
   findUnitGalleryFolder,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
@@ -341,6 +343,7 @@ import {
   mergeUnitGalleryImagesFromServer,
   mergeUnitGalleryLinksFromServer,
   pickUnitGalleryUploadUrl,
+  unitGalleryUploadStoredUrl,
   normalizeUnitGalleryStoredUrl,
   unitGalleryMediaTypeFromUpload,
   unitGalleryOpenDocumentFileType,
@@ -1218,10 +1221,11 @@ export default {
           let localPath = slot.path
           if (slot.kind === 'image') localPath = await compressImagePath(slot.path)
           const upload = await mpEstateBuildingApi.uploadUnitGalleryImage(localPath)
-          const url = normalizeUnitGalleryStoredUrl(pickUnitGalleryUploadUrl(upload))
-          if (!url) throw new Error('上传失败')
-          if (!url.startsWith('/public/')) {
-            throw new Error('素材未写入公有存储，无法分享，请升级服务端后重试')
+          const url = unitGalleryUploadStoredUrl(upload)
+          if (!url) {
+            const raw = pickUnitGalleryUploadUrl(upload)
+            const hint = raw ? `（接口返回：${String(raw).slice(0, 120)}）` : ''
+            throw new Error(`素材未写入公有存储，无法分享，请升级小程序后重试${hint}`)
           }
           const mediaType = unitGalleryMediaTypeFromUpload(upload)
           created.push({
@@ -1284,17 +1288,19 @@ export default {
       }
       const payload = this.buildGallerySharePayload()
       if (!payload.sheets.length) {
+        const diagnostics = unitGalleryShareSelectionDiagnostics(picked)
         uni.showToast({
-          title: '分享链接仅支持图片与视频，请勾选对应素材或确认已上传至公有存储',
+          title: unitGalleryShareEmptyToast(diagnostics),
           icon: 'none',
-          duration: 3000
+          duration: 3200
         })
         return null
       }
       return payload
     },
-    openGalleryShare() {
+    async openGalleryShare() {
       if (this.sharing) return
+      await this.reloadImages()
       if (!this.validateGalleryShareSelection()) return
       this.galleryShareOpen = true
       this.ensureGalleryShareCreated()
