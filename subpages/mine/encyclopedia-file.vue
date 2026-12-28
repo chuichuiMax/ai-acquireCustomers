@@ -86,12 +86,13 @@
               <image class="media-doc-icon" :src="documentIconSrc(sheet)" mode="aspectFit" />
               <text class="media-kind-tag">{{ documentLabel(sheet) }}</text>
             </view>
-            <image
-              v-else
-              class="image-thumb"
-              :src="encyclopediaImageUrl(sheet.url)"
-              mode="aspectFill"
-            />
+            <view v-else class="image-thumb image-thumb-clip">
+              <image
+                class="image-thumb-long"
+                :src="encyclopediaImageUrl(sheet.url)"
+                mode="widthFix"
+              />
+            </view>
             <text class="image-name">{{ sheet.title }}</text>
           </view>
         </view>
@@ -945,8 +946,20 @@ export default {
 .image-thumb {
   display: block;
   width: 100%;
-  height: 120px;
+  aspect-ratio: 3 / 4;
   background: #f0eeeb;
+}
+
+/** 长图缩略：3:4 视窗 + 顶部裁切（与 PC 图库卡片一致） */
+.image-thumb-clip {
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  height: auto;
+}
+
+.image-thumb-long {
+  width: 100%;
+  display: block;
 }
 .image-name {
   display: block;
@@ -961,7 +974,8 @@ export default {
 .media-doc-wrap {
   position: relative;
   width: 100%;
-  height: 120px;
+  aspect-ratio: 3 / 4;
+  min-height: 160px;
   background: #2a2a2a;
 }
 .media-doc-wrap {

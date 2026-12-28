@@ -5,7 +5,7 @@
       <input
         v-model="keyword"
         class="search-input"
-        placeholder="搜索文档名称"
+        placeholder="搜索图库 / 文档名称"
         confirm-type="search"
       />
     </view>
@@ -18,12 +18,7 @@
           <text class="retry" @click="loadFiles">重试</text>
         </view>
         <view v-else-if="!displayFiles.length" class="state">暂无匹配文档</view>
-        <case-gallery-folder-grid
-          v-else
-          :folders="displayFiles"
-          :resolve-cover="fileCoverUrl"
-          @select="openFile"
-        />
+        <encyclopedia-file-list v-else :files="displayFiles" @select="openFile" />
 
         <view class="hint">
           <text class="hint-dot">ⓘ</text>
@@ -35,22 +30,19 @@
 </template>
 
 <script>
-import CaseGalleryFolderGrid from '../../components/case-gallery-folder-grid.vue'
+import EncyclopediaFileList from '../../components/encyclopedia-file-list.vue'
 import { mpEncyclopediaApi } from '../../apis/mp'
 import { internalPageMixin } from '../../utils/internal-access'
 import {
-  encyclopediaImageDisplayUrl,
   fetchEncyclopediaFiles,
   filterWikiFilesByKeyword,
-  normalizeWikiFile,
-  wikiFileCoverUrl
+  normalizeWikiFile
 } from '../../utils/encyclopedia-files.mjs'
-import { mediaUrl, publicMediaUrl } from '../../utils/request'
 
 const FILE_CACHE_KEY = 'encyclopedia_mp_file_cache'
 
 export default {
-  components: { CaseGalleryFolderGrid },
+  components: { EncyclopediaFileList },
   mixins: [internalPageMixin],
   data() {
     return {
@@ -83,11 +75,6 @@ export default {
       } finally {
         this.loading = false
       }
-    },
-    fileCoverUrl(file) {
-      const raw = wikiFileCoverUrl(file)
-      if (!raw) return ''
-      return encyclopediaImageDisplayUrl(raw, publicMediaUrl, mediaUrl)
     },
     openFile(file) {
       if (!file) return
