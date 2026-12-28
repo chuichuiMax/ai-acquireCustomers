@@ -224,6 +224,9 @@ test('talking own voice can reuse a saved voiceprint', () => {
   assert.match(talking, /removeOwnVoice/)
   assert.match(talking, /deleteTalkingVoice/)
   assert.match(api, /deleteTalkingVoice/)
+  assert.match(talking, /class="voice-name"/)
+  assert.match(talking, /\.voice-name \{[\s\S]*text-overflow: ellipsis;/)
+  assert.match(talking, /\.voice-meta \{[\s\S]*flex-shrink: 0;/)
 })
 
 test('free creation and talking share selected case images', () => {

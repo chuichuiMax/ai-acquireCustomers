@@ -83,7 +83,7 @@
           :class="{ on: ownVoiceId === item.id }"
           @click="ownVoiceId = item.id"
         >
-          <text>{{ item.name }}</text>
+          <text class="voice-name">{{ item.name }}</text>
           <view class="voice-meta">
             <text class="voice-seconds">{{ Math.round(item.duration_seconds || 0) }}秒</text>
             <text class="voice-delete" @click.stop="removeOwnVoice(item)">删除</text>
@@ -685,6 +685,7 @@ export default {
   gap: 8px;
   margin-bottom: 8px;
   padding: 10px 12px;
+  overflow: hidden;
   border: 1px solid #eadfd8;
   border-radius: 10px;
   color: #2b2422;
@@ -695,8 +696,18 @@ export default {
   background: #fdf4f2;
   color: #be2d22;
 }
+.voice-name {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .voice-meta {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
 }
