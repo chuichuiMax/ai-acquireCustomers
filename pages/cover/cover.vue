@@ -113,7 +113,7 @@
         <view v-if="taskList.length" class="tasks"><view v-for="task in taskList" :key="task.id" class="task"><view /><text>{{ task.status_text || '正在生成图片…' }}</text><text>{{ task.progress || '' }}</text></view></view>
         <view v-if="resultsLoading" class="state">正在加载生成结果…</view>
         <view v-else-if="!results.length && !taskList.length" class="state">还没有生成图片</view>
-        <view v-else class="result-grid"><view v-for="item in results" :key="item.id" class="result-card"><image :src="resultImageUrl(item)" mode="aspectFill" lazy-load @click="previewResult(item)" /><text class="result-time">{{ displayTime(item.created_at) }}</text><view class="result-actions"><view class="download" @click="downloadResult(item)"><text>↓</text><text>下载</text></view><view class="compare" @click="openComparison(item)">对比</view></view><view v-if="item.failed_count || item.can_retry" class="retry-line"><text>{{ item.failed_count ? `${item.failed_count} 张生成失败` : '可补生成失败图片' }}</text><text @click="retryTask(item)">补生成</text></view></view></view>
+        <view v-else class="result-grid"><view v-for="item in results" :key="item.id" class="result-card"><image :src="resultThumbUrl(item)" mode="aspectFill" lazy-load @click="previewResult(item)" /><text class="result-time">{{ displayTime(item.created_at) }}</text><view class="result-actions"><view class="download" @click="downloadResult(item)"><text>↓</text><text>下载</text></view><view class="compare" @click="openComparison(item)">对比</view></view><view v-if="item.failed_count || item.can_retry" class="retry-line"><text>{{ item.failed_count ? `${item.failed_count} 张生成失败` : '可补生成失败图片' }}</text><text @click="retryTask(item)">补生成</text></view></view></view>
       </template>
       <view class="spacer" />
     </scroll-view>
@@ -284,7 +284,8 @@ export default {
     mediaUrl, imageSourceLabel, imageDesignLibraryDate,
     sourceEntries(slot) { return imageSourceEntries(slot, this.sourceFolders) },
     imageUrl(item) { return galleryThumbUrl(item, 720) },
-    resultImageUrl(item) { return mediaUrl(item.image_url || item.file_url || item.url || imageFileUrl(item)) },
+    resultThumbUrl(item) { return galleryThumbUrl(item, 720) || this.resultOriginalUrl(item) },
+    resultOriginalUrl(item) { return mediaUrl(item.original_url || item.file_url || item.image_url || item.url || '') },
     slotImage(slot) { return this.activeDraft[slot] || null },
     selectTab(key) { this.activeTab = key; if (key === 'library') this.loadDesignLibrary(); if (key === 'results') this.loadResults() },
     selectWorkflow(key) { this.closeKeywordInput(); this.workflow = key },
@@ -735,9 +736,9 @@ export default {
     },
     async retryTask(item) { const id = item.task_id || item.job_id || item.id; if (!id) return; try { const data = await mpImageDesignApi.retryTask(id); const task = data.task || data; const taskId = task.id || task.task_id || id; this.tasks = { ...this.tasks, [taskId]: { ...task, id: taskId, status_text: '正在补生成图片…' } }; this.startTaskPolling() } catch (error) { uni.showToast({ title: errorMessage(error), icon: 'none' }) } },
     openComparison(item) { this.comparisonImages = comparisonSources(item).filter((image) => image.url); if (!this.comparisonImages.length) { uni.showToast({ title: '暂无法获取对比图片', icon: 'none' }); return }; this.comparisonVisible = true },
-    previewResult(item) { const url = this.resultImageUrl(item); if (url) uni.previewImage({ current: url, urls: [url] }) },
+    previewResult(item) { const url = this.resultOriginalUrl(item); if (url) uni.previewImage({ current: url, urls: [url] }) },
     downloadResult(item) {
-      const url = this.resultImageUrl(item); if (!url) return; uni.showLoading({ title: '正在下载', mask: true })
+      const url = this.resultOriginalUrl(item); if (!url) return; uni.showLoading({ title: '正在下载', mask: true })
       uni.downloadFile({ url, success: (response) => {
         if (response.statusCode !== 200 || !response.tempFilePath) { uni.hideLoading(); uni.showToast({ title: '图片下载失败', icon: 'none' }); return }
         uni.saveImageToPhotosAlbum({ filePath: response.tempFilePath, success: () => { uni.hideLoading(); uni.showToast({ title: '已保存到相册', icon: 'none' }) }, fail: () => { uni.hideLoading(); uni.showModal({ title: '需要相册权限', content: '请允许保存图片到相册后重试。', confirmText: '去设置', success: ({ confirm }) => { if (confirm && typeof uni.openSetting === 'function') uni.openSetting({}) } }) } })
