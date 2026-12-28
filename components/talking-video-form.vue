@@ -74,7 +74,7 @@
         <switch :checked="useOwnVoice" color="#BE2D22" @change="onOwnVoiceSwitch" />
       </view>
       <text class="hint">开启后用你的声纹。上传过的声纹会保存，下次可以直接选用</text>
-      <text v-if="useLikeness && useOwnVoice" class="hint">本人形象口播：万相 15 秒内用克隆声音，超过 15 秒和 HappyWan 用这段录音作音色参考</text>
+      <text v-if="useOwnVoice" class="hint">打开本人声音后，成片按这段录音的音色讲解，不复述录音里的原话</text>
       <template v-if="useOwnVoice">
         <view
           v-for="item in ownVoices"

@@ -1077,7 +1077,7 @@ export default {
         return this.schema.resident_populations
       }
       if (name === '工艺类型' && (this.schema.process_types || []).length) {
-        return this.schema.process_types
+        return this.visibleProcessTypes()
       }
       if (name === '工艺名称') {
         return this.allowedProcessNames(
@@ -1095,6 +1095,13 @@ export default {
     },
     hasProjectStageVariable() {
       return this.variables.some((item) => this.fieldName(item) === '项目阶段')
+    },
+    visibleProcessTypes() {
+      const types = this.schema.process_types || []
+      if (!this.hasProjectStageVariable()) return types
+      const selectedStage = String(this.formValues['项目阶段'] || '').trim()
+      if (!selectedStage) return types
+      return types.filter((typeName) => this.allowedProcessNames(typeName, selectedStage).length > 0)
     },
     allowedProcessNames(processType, projectStage) {
       const selectedType = String(processType || '').trim()
@@ -1153,10 +1160,16 @@ export default {
       if (!name || value === undefined) return
       const next = { ...this.formValues, [name]: value }
       if (name === '工艺类型' || name === '项目阶段') {
-        const allowed = this.allowedProcessNames(
-          name === '工艺类型' ? value : next['工艺类型'],
-          name === '项目阶段' ? value : next['项目阶段']
-        )
+        if (name === '项目阶段') {
+          const currentType = String(next['工艺类型'] || '').trim()
+          const visibleTypes = this.hasProjectStageVariable()
+            ? (this.schema.process_types || []).filter(
+                (typeName) => this.allowedProcessNames(typeName, value).length > 0
+              )
+            : this.schema.process_types || []
+          if (currentType && !visibleTypes.includes(currentType)) next['工艺类型'] = ''
+        }
+        const allowed = this.allowedProcessNames(next['工艺类型'], next['项目阶段'])
         if (next['工艺名称'] && !allowed.includes(next['工艺名称'])) next['工艺名称'] = ''
       }
       this.formValues = next
