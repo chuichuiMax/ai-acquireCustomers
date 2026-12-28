@@ -229,6 +229,13 @@ test('talking own voice can reuse a saved voiceprint', () => {
   assert.match(talking, /\.voice-meta \{[\s\S]*flex-shrink: 0;/)
 })
 
+test('talking generate shows portrait failure reason before creating a job', () => {
+  const talking = fs.readFileSync(path.join(root, 'components/talking-video-form.vue'), 'utf8')
+  assert.match(talking, /不要使用明星、公众人物或带平台水印的网图/)
+  assert.match(talking, /uni\.showModal\(\{\s*title: '生成失败'/s)
+  assert.match(talking, /content: errorMessage\(error\) \|\| '提交失败'/)
+})
+
 test('free creation and talking share selected case images', () => {
   const page = fs.readFileSync(path.join(root, 'pages/generate/generate.vue'), 'utf8')
   const production = fs.readFileSync(path.join(root, 'components/video-production-form.vue'), 'utf8')

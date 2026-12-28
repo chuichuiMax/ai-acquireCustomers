@@ -64,6 +64,7 @@
           <text class="hint">正面半身或肩部以上，正脸对着镜头，五官清楚。</text>
           <text class="hint">画面里只有一个人，不要墨镜、口罩或帽檐遮挡面部。</text>
           <text class="hint">光线均匀，面部清晰。服装会作为出镜穿着。</text>
+          <text class="hint">不要使用明星、公众人物或带平台水印的网图。</text>
         </view>
       </template>
     </view>
@@ -618,7 +619,11 @@ export default {
           url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(jobId)}`
         })
       } catch (error) {
-        uni.showToast({ title: errorMessage(error) || '提交失败', icon: 'none' })
+        uni.showModal({
+          title: '生成失败',
+          content: errorMessage(error) || '提交失败',
+          showCancel: false
+        })
       } finally {
         this.submitting = false
       }
