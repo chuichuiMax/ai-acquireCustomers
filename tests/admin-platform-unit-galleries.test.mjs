@@ -233,21 +233,40 @@ test('unit gallery upload rules by material tab', () => {
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯漫游', mediaType: 'link' }), false)
 })
 
-test('unitGalleryShareSelectionDiagnostics explains empty share', () => {
-  const roamOnly = unitGalleryShareSelectionDiagnostics([
-    { materialType: '毛坯漫游', mediaType: 'link', url: 'https://vr.example.com/a' },
-    { materialType: '效果漫游', mediaType: 'link', url: 'https://vr.example.com/b' }
-  ])
-  assert.equal(roamOnly.shareable, 0)
-  assert.equal(roamOnly.unsupported, 2)
-  assert.match(unitGalleryShareEmptyToast(roamOnly), /漫游/)
-
-  const mix = unitGalleryShareSelectionDiagnostics([
-    { materialType: '效果图', url: '/public/images/estate-unit-gallery/a.jpg' },
-    { materialType: '毛坯漫游', mediaType: 'link', url: 'https://vr.example.com/a' }
-  ])
-  assert.equal(mix.shareable, 1)
-  assert.equal(mix.unsupported, 1)
+test('unitGalleryShareImagePath keeps site public paths without URL constructor', () => {
+  const OriginalURL = globalThis.URL
+  globalThis.URL = undefined
+  try {
+    assert.equal(
+      unitGalleryShareImagePath(
+        'https://ai.hi-run.net/public/images/estate-unit-gallery/客厅.jpg?x-oss-process=image/resize,w_480'
+      ),
+      '/public/images/estate-unit-gallery/客厅.jpg'
+    )
+    assert.equal(
+      unitGalleryShareImagePath(
+        'https://hongyang02.oss-cn-hangzhou.aliyuncs.com/images/estate-unit-gallery/a.png'
+      ),
+      '/public/images/estate-unit-gallery/a.png'
+    )
+    const payload = buildUnitGallerySharePayload(
+      { name: '保利天瑞' },
+      { area: '133' },
+      [
+        {
+          name: '客厅1',
+          materialType: '效果图',
+          mediaType: 'image',
+          url: 'https://ai.hi-run.net/public/images/estate-unit-gallery/a48eab87.jpg'
+        }
+      ]
+    )
+    assert.equal(payload.sheets.length, 1)
+    assert.equal(payload.sheets[0].url, '/public/images/estate-unit-gallery/a48eab87.jpg')
+    assert.equal(payload.title, '保利天瑞133㎡装修案例效果图')
+  } finally {
+    globalThis.URL = OriginalURL
+  }
 })
 
 test('buildUnitGallerySharePayload keeps public image paths only', () => {

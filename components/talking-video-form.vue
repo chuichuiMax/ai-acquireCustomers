@@ -64,6 +64,7 @@
           <text class="hint">正面半身或肩部以上，正脸对着镜头，五官清楚。</text>
           <text class="hint">画面里只有一个人，不要墨镜、口罩或帽檐遮挡面部。</text>
           <text class="hint">光线均匀，面部清晰。服装会作为出镜穿着。</text>
+          <text class="hint">不要使用明星、公众人物或带平台水印的网图。</text>
         </view>
       </template>
     </view>
@@ -83,7 +84,7 @@
           :class="{ on: ownVoiceId === item.id }"
           @click="ownVoiceId = item.id"
         >
-          <text>{{ item.name }}</text>
+          <text class="voice-name">{{ item.name }}</text>
           <view class="voice-meta">
             <text class="voice-seconds">{{ Math.round(item.duration_seconds || 0) }}秒</text>
             <text class="voice-delete" @click.stop="removeOwnVoice(item)">删除</text>
@@ -618,7 +619,11 @@ export default {
           url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(jobId)}`
         })
       } catch (error) {
-        uni.showToast({ title: errorMessage(error) || '提交失败', icon: 'none' })
+        uni.showModal({
+          title: '生成失败',
+          content: errorMessage(error) || '提交失败',
+          showCancel: false
+        })
       } finally {
         this.submitting = false
       }
@@ -685,6 +690,7 @@ export default {
   gap: 8px;
   margin-bottom: 8px;
   padding: 10px 12px;
+  overflow: hidden;
   border: 1px solid #eadfd8;
   border-radius: 10px;
   color: #2b2422;
@@ -695,8 +701,18 @@ export default {
   background: #fdf4f2;
   color: #be2d22;
 }
+.voice-name {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .voice-meta {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
 }

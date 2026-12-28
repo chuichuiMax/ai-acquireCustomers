@@ -1,15 +1,15 @@
 <template>
-  <view class="file-list-card">
+  <view class="file-list">
     <view
-      v-for="(row, index) in files"
-      :key="row.id"
+      v-for="item in files"
+      :key="item.id || item.name"
       class="file-row"
-      :class="{ last: index === files.length - 1 }"
-      @click="$emit('select', row)"
+      @click="$emit('select', item)"
     >
-      <view class="file-main">
-        <text class="file-title">{{ row.name || '未命名' }}</text>
-        <text v-if="subtitle(row)" class="file-meta">{{ subtitle(row) }}</text>
+      <image v-if="iconOf(item)" class="file-icon" :src="iconOf(item)" mode="aspectFit" />
+      <view class="file-body">
+        <text class="file-name">{{ item.name || '未命名' }}</text>
+        <text class="file-meta">{{ metaOf(item) }}</text>
       </view>
       <text class="file-chevron">›</text>
     </view>
@@ -17,73 +17,74 @@
 </template>
 
 <script>
-import { wikiGalleryImages } from '../utils/encyclopedia-files.mjs'
+import {
+  ENCYCLOPEDIA_DOC_ICON_SRC,
+  encyclopediaDocumentLabel,
+  wikiFileCoverUrl
+} from '../utils/encyclopedia-files.mjs'
 
 export default {
+  name: 'EncyclopediaFileList',
   props: {
-    files: { type: Array, default: () => [] }
+    files: {
+      type: Array,
+      default: () => []
+    }
   },
+  emits: ['select'],
   methods: {
-    subtitle(row) {
-      if (!row || typeof row !== 'object') return ''
-      if (row.type === 'gallery') {
-        const n = wikiGalleryImages(row).length
-        const desc = String(row.outline?.description || '').trim()
-        if (desc) {
-          const short = desc.length > 28 ? `${desc.slice(0, 28)}…` : desc
-          return n > 0 ? `${short} · 共 ${n} 项` : short
-        }
-        return n > 0 ? `共 ${n} 项素材` : ''
-      }
-      const typeLabel =
-        row.type === 'word' ? 'Word' : row.type === 'pdf' ? 'PDF' : row.type === 'gallery' ? '图库' : ''
-      const parts = row.outline?.parts?.length || row.outline?.sheets?.length || 0
-      if (typeLabel && parts) return `${typeLabel} · ${parts} 页`
-      return typeLabel || ''
+    iconOf(item) {
+      const type = String((item && item.type) || '').toLowerCase()
+      if (type === 'gallery') return wikiFileCoverUrl(item) || ''
+      return ENCYCLOPEDIA_DOC_ICON_SRC[type] || ''
+    },
+    metaOf(item) {
+      const type = String((item && item.type) || '').toLowerCase()
+      if (type === 'gallery') return '图库'
+      return encyclopediaDocumentLabel(type) || '文档'
     }
   }
 }
 </script>
 
 <style scoped>
-.file-list-card {
-  margin-top: 8px;
-  background: #fff;
-  border-radius: 12px;
-  padding: 4px 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .file-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 14px 16px;
-  border-bottom: 1px solid #f0ebe6;
+  gap: 10px;
+  padding: 12px;
+  background: #fff;
+  border-radius: 10px;
 }
-
-.file-row.last {
-  border-bottom: none;
+.file-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
 }
-
-.file-main {
+.file-body {
   flex: 1;
   min-width: 0;
   padding-right: 8px;
 }
-
-.file-title {
+.file-name {
   display: block;
-  font-size: 15px;
-  font-weight: 600;
-  color: #222;
-  line-height: 1.4;
-  word-break: break-all;
+  overflow: hidden;
+  color: #2b2422;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .file-meta {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
+  color: #8a817c;
   font-size: 12px;
   color: #888;
   line-height: 1.4;

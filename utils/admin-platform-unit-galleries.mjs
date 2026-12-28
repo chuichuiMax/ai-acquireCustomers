@@ -521,26 +521,16 @@ function unitGalleryShareImagePathOnce(raw) {
     return unitGalleryShareImagePathOnce(raw.slice('/public/'.length))
   }
   if (raw.startsWith('/public/')) return raw
-  if (/^https?:\/\//i.test(raw)) {
-    const pathname = pathnameFromAbsoluteUrl(raw)
-    if (pathname.startsWith('/public/')) return pathname
-    if (pathname) {
-      for (const marker of [
-        '/images/estate-unit-gallery/',
-        '/videos/estate-unit-gallery/',
-        '/files/estate-unit-gallery/',
-        '/images/estate-',
-        '/videos/estate-',
-        '/files/estate-',
-        '/estate-huxing/',
-        '/estate-plans/'
-      ]) {
-        const idx = pathname.indexOf(marker)
-        if (idx >= 0) return `/public${pathname.slice(idx)}`
-      }
-      if (/^\/(images|videos|files)\//.test(pathname)) return `/public${pathname}`
-    }
-    return raw
+  // 小程序真机（尤其鸿蒙）不一定有可构造的 URL，不能靠 new URL 才能分享。
+  const publicIdx = raw.indexOf('/public/')
+  if (publicIdx >= 0) return raw.slice(publicIdx)
+  for (const marker of [
+    '/images/estate-unit-gallery/',
+    '/videos/estate-unit-gallery/',
+    '/files/estate-unit-gallery/'
+  ]) {
+    const idx = raw.indexOf(marker)
+    if (idx >= 0) return `/public${raw.slice(idx)}`
   }
   if (/^(images|videos|files)\//.test(raw)) return `/public/${raw.replace(/^\/+/, '')}`
   if (/^(images|videos|files)\/estate-unit-gallery\//.test(raw)) return `/public/${raw}`
