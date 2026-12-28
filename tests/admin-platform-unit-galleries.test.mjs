@@ -202,6 +202,42 @@ test('unit gallery upload rules by material tab', () => {
   assert.equal(unitGalleryItemIsShareable({ materialType: '毛坯漫游', mediaType: 'link' }), false)
 })
 
+test('unitGalleryShareImagePath keeps site public paths without URL constructor', () => {
+  const OriginalURL = globalThis.URL
+  globalThis.URL = undefined
+  try {
+    assert.equal(
+      unitGalleryShareImagePath(
+        'https://ai.hi-run.net/public/images/estate-unit-gallery/客厅.jpg?x-oss-process=image/resize,w_480'
+      ),
+      '/public/images/estate-unit-gallery/客厅.jpg'
+    )
+    assert.equal(
+      unitGalleryShareImagePath(
+        'https://hongyang02.oss-cn-hangzhou.aliyuncs.com/images/estate-unit-gallery/a.png'
+      ),
+      '/public/images/estate-unit-gallery/a.png'
+    )
+    const payload = buildUnitGallerySharePayload(
+      { name: '保利天瑞' },
+      { area: '133' },
+      [
+        {
+          name: '客厅1',
+          materialType: '效果图',
+          mediaType: 'image',
+          url: 'https://ai.hi-run.net/public/images/estate-unit-gallery/a48eab87.jpg'
+        }
+      ]
+    )
+    assert.equal(payload.sheets.length, 1)
+    assert.equal(payload.sheets[0].url, '/public/images/estate-unit-gallery/a48eab87.jpg')
+    assert.equal(payload.title, '保利天瑞133㎡装修案例效果图')
+  } finally {
+    globalThis.URL = OriginalURL
+  }
+})
+
 test('buildUnitGallerySharePayload keeps public image paths only', () => {
   const payload = buildUnitGallerySharePayload(
     { name: '新芙蓉之都' },
