@@ -143,6 +143,7 @@ export function stabilizeVideoJob(prev, next) {
   const nextCover = { ...(nextResult.cover || {}) }
   if (prevCover.playback_url && sameVideoMedia(prevCover, nextCover)) {
     nextCover.playback_url = prevCover.playback_url
+    if (prevCover.preview_url) nextCover.preview_url = prevCover.preview_url
   }
   nextResult.cover = nextCover
   const reuseSignedImages = (prevList, nextList) => {

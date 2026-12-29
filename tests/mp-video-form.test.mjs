@@ -145,7 +145,8 @@ test('stabilizeVideoJob keeps previous signed urls for the same media object', (
         status: 'succeeded',
         bucket_name: 'content-covers',
         object_name: 'video/cover.png',
-        playback_url: 'https://cdn.example/cover.png?sig=old'
+        playback_url: 'https://cdn.example/cover.png?sig=old',
+        preview_url: 'https://cdn.example/cover.webp?sig=old'
       }
     },
     images: [],
@@ -168,7 +169,8 @@ test('stabilizeVideoJob keeps previous signed urls for the same media object', (
         status: 'succeeded',
         bucket_name: 'content-covers',
         object_name: 'video/cover.png',
-        playback_url: 'https://cdn.example/cover.png?sig=new'
+        playback_url: 'https://cdn.example/cover.png?sig=new',
+        preview_url: 'https://cdn.example/cover.webp?sig=new'
       }
     },
     images: [],
@@ -185,6 +187,7 @@ test('stabilizeVideoJob keeps previous signed urls for the same media object', (
   const stable = stabilizeVideoJob(prev, next)
   assert.equal(stable.result.playback_url, 'https://cdn.example/a.mp4?sig=old')
   assert.equal(stable.result.cover.playback_url, 'https://cdn.example/cover.png?sig=old')
+  assert.equal(stable.result.cover.preview_url, 'https://cdn.example/cover.webp?sig=old')
   assert.equal(stable.case_images[0].playback_url, 'https://cdn.example/cases/1.jpg?sig=old')
 })
 
