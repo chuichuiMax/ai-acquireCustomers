@@ -144,8 +144,17 @@ test('source gallery failures are distinct from missing gallery configuration', 
   assert.match(page, /sourceFolderErrors: \{ private: false, enterprise: false \}/)
   assert.match(page, /我的素材加载失败，请重新加载/)
   assert.match(page, /企业图库加载失败，请重新加载/)
-  assert.match(page, /Promise\.allSettled/)
+  assert.match(page, /mpContentApi\.galleries\(\)/)
   assert.match(page, /@click="loadSourceFolders"/)
+})
+
+test('image design page does not wait for gallery folders before showing restored drafts', () => {
+  const method = page.match(/async initializeDrafts\(\) \{([\s\S]*?)\r?\n    \},/)
+  assert.ok(method)
+  assert.match(method[1], /this\.loadSourceFolders\(\)/)
+  assert.doesNotMatch(method[1], /await Promise\.all\(\[this\.loadSourceFolders\(\)/)
+  assert.match(method[1], /mpImageDesignApi\.drafts\(\)/)
+  assert.match(method[1], /this\.draftsInitialized = true/)
 })
 
 test('image picker distinguishes request failures from a genuinely empty folder', () => {

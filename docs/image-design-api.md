@@ -6,9 +6,10 @@
 
 原房换装的【原房实拍图】、户型适配的【参考效果图】和【毛坯实拍图】、跨空间迁移的【参考效果图】，均展示 PC【我的素材】和【企业共享】下当前用户可见的全部一级图库，横向滑动选择。企业图库的 `image_design_role` 不限制这些入口；选入图片的 `source_role` 由当前图片槽位决定。前端调用已有接口读取可见文件夹和文件：
 
-- `GET /api/mp/content/galleries?scope=private`
-- `GET /api/mp/content/galleries?scope=enterprise`
+- `GET /api/mp/content/galleries`
 - `GET /api/mp/content/gallery-items?category={folderId}&scope={visibility}&include_descendants={boolean}&page={page}&page_size={pageSize}`
+
+图库列表在页面打开后后台加载，不挡住草稿、保存路径和空间选项的恢复。初始化完成前不开放选图。
 
 小程序按 `parent_id` 层级浏览图库：进入一级或子图库时，只请求当前图库直属图片；`/api/mp/content/galleries` 返回的子图库在当前层作为文件夹展示，点击后再进入下一层。`include_descendants=false` 保持图片不跨层汇总。选择图片后仍只创建生图图库引用并立即填入当前图片槽位，不改变或复制普通素材库原文件。
 
