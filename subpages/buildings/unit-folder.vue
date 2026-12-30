@@ -527,7 +527,7 @@ export default {
     this.activeScheme = normalizeUnitGalleryViewScheme(schemeRaw)
     try {
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
     } catch {
@@ -561,7 +561,7 @@ export default {
     enableMpWechatShareAppMessageOnly()
     markCaseSystemReturn(this)
     await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
+      mpAdminPlatformApi.getBundle,
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     await this.reloadImages()
@@ -599,7 +599,7 @@ export default {
       const options = (cur && cur.options) || {}
       const folderId = options.folderId != null ? String(options.folderId) : ''
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       this.folder = findUnitGalleryFolder(folderId)
@@ -866,7 +866,7 @@ export default {
           })
         }
         await syncAdminPlatformBundle(
-          () => mpAdminPlatformApi.getBundle(),
+          mpAdminPlatformApi.getBundle,
           (bundle) => mpAdminPlatformApi.putBundle(bundle)
         )
         this.activeTab = '链接'

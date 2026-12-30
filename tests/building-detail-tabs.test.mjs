@@ -8,9 +8,9 @@ import {
   normalizeBuildingDetailTab
 } from '../utils/building-detail-tabs.mjs'
 
-test('listing dynamics tab is last tab and default', () => {
+test('aerial tab is last; default is 楼盘详情', () => {
   assert.equal(BUILDING_LISTING_DYNAMICS_TAB, '房源动态')
-  assert.equal(BUILDING_DETAIL_TABS.at(-1), '房源动态')
+  assert.equal(BUILDING_DETAIL_TABS.at(-1), '航拍')
   assert.equal(BUILDING_DETAIL_DEFAULT_TAB, '楼盘详情')
 })
 

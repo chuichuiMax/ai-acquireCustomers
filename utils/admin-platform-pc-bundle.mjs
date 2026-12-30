@@ -38,6 +38,11 @@ const LIST_DATASETS = [
   'unitGalleryLinks'
 ]
 
+const BUNDLE_ETAG_STORAGE_KEY = 'cs-admin-platform-bundle-etag-v1'
+const DEFAULT_BUNDLE_SCOPE = 'light'
+
+let pendingSync = null
+
 function readStored(key) {
   try {
     const raw = uni.getStorageSync(key)
@@ -232,6 +237,25 @@ function unionIds(left, right) {
   return merged
 }
 
+function readBundleEtag() {
+  return readStored(BUNDLE_ETAG_STORAGE_KEY) || ''
+}
+
+function writeBundleEtag(etag) {
+  const value = etag == null ? '' : String(etag).trim()
+  if (!value) return
+  writeStored(BUNDLE_ETAG_STORAGE_KEY, value)
+}
+
+function bundleSubset(bundle, keys) {
+  if (!bundle || typeof bundle !== 'object') return {}
+  const out = {}
+  for (const name of keys) {
+    if (Object.prototype.hasOwnProperty.call(bundle, name)) out[name] = bundle[name]
+  }
+  return out
+}
+
 export function mergeBundles(local, remote) {
   const merged = { ...remote }
   for (const name of ADMIN_PLATFORM_DATASET_NAMES) {
@@ -277,24 +301,42 @@ export async function pushAdminPlatformBundle(pushBundle) {
   }
 }
 
-/** 拉取服务端数据，与本地新增合并后再写回，避免小程序和 PC 各看各的。 */
-export async function syncAdminPlatformBundle(fetchBundle, pushBundle) {
+async function syncAdminPlatformBundleOnce(fetchBundle, pushBundle) {
   if (typeof fetchBundle !== 'function') return false
   try {
-    const data = await fetchBundle()
+    const data = await fetchBundle({
+      scope: DEFAULT_BUNDLE_SCOPE,
+      etag: readBundleEtag()
+    })
+    if (data && data.notModified) return true
+    if (data && data.etag) writeBundleEtag(data.etag)
     const remote = savedBundle(data && data.bundle != null ? data.bundle : data)
+    const remoteKeys = Object.keys(remote)
     const local = exportAdminPlatformBundle()
     const merged = mergeBundles(local, remote)
     const wrote = importAdminPlatformBundle(merged)
-    if (typeof pushBundle === 'function' && JSON.stringify(merged) !== JSON.stringify(remote)) {
-      try {
-        await pushBundle(merged)
-      } catch {
-        /* 下次打开页面再推 */
+    if (typeof pushBundle === 'function') {
+      const remoteComparable = bundleSubset(remote, remoteKeys)
+      const mergedComparable = bundleSubset(merged, remoteKeys)
+      if (JSON.stringify(mergedComparable) !== JSON.stringify(remoteComparable)) {
+        try {
+          await pushBundle(merged)
+        } catch {
+          /* 下次打开页面再推 */
+        }
       }
     }
     return wrote
   } catch {
     return false
   }
+}
+
+/** 拉取服务端数据，与本地新增合并后再写回，避免小程序和 PC 各看各的。 */
+export async function syncAdminPlatformBundle(fetchBundle, pushBundle) {
+  if (pendingSync) return pendingSync
+  pendingSync = syncAdminPlatformBundleOnce(fetchBundle, pushBundle).finally(() => {
+    pendingSync = null
+  })
+  return pendingSync
 }

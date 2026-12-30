@@ -31,7 +31,13 @@
       </view>
     </scroll-view>
 
-    <scroll-view scroll-y class="body" :style="bodyScrollStyle" :show-scrollbar="false">
+    <scroll-view
+      scroll-y
+      class="body"
+      :key="activeTab"
+      :style="bodyScrollStyle"
+      :show-scrollbar="false"
+    >
       <view v-if="activeTab === '楼盘详情'" class="tab-panel">
         <view class="info-card">
           <view class="card-head">
@@ -357,6 +363,43 @@
         </scroll-view>
         </template>
       </view>
+
+      <view v-else-if="activeTab === '航拍'" class="tab-panel aerial-panel">
+        <view v-if="aerialLoading" class="aerial-empty">加载中…</view>
+        <view v-else-if="!aerialVideos.length" class="aerial-empty">暂无航拍视频</view>
+        <view v-for="row in aerialVideos" :key="row.id" class="aerial-row">
+          <view class="aerial-thumb-wrap" @click="playAerialVideo(row)">
+            <video
+              v-if="aerialVideoUrl(row)"
+              class="aerial-thumb"
+              :src="aerialVideoUrl(row)"
+              :show-center-play-btn="false"
+              :controls="false"
+              object-fit="cover"
+              muted
+            />
+            <view class="aerial-thumb-play">▶</view>
+            <text v-if="row.durationSeconds" class="aerial-thumb-duration">{{
+              formatAerialDuration(row.durationSeconds)
+            }}</text>
+          </view>
+          <view class="aerial-main">
+            <text class="aerial-title">{{ row.title || '航拍视频' }}</text>
+            <text class="aerial-meta">上传时间：{{ row.uploadedAt || '—' }}</text>
+            <text class="aerial-meta">{{
+              aerialVideoFormatLabel(row) + (formatAerialVideoSize(row.sizeBytes) ? ' · ' + formatAerialVideoSize(row.sizeBytes) : '')
+            }}</text>
+            <view class="aerial-actions">
+              <view class="aerial-btn primary" @click="playAerialVideo(row)">
+                <text class="aerial-btn-text">查看</text>
+              </view>
+              <view class="aerial-btn" @click="downloadAerialVideo(row)">
+                <text class="aerial-btn-text muted">下载</text>
+              </view>
+            </view>
+          </view>
+        </view>
+      </view>
     </scroll-view>
     <view
       v-if="activeTab === '楼盘动态'"
@@ -373,6 +416,19 @@
 
     <view v-if="activeTab === earlyStageProductTab" class="plan-bottom-bar">
       <view class="plan-add-btn full" @click="openPlanCreate">+ 新增前期产品</view>
+    </view>
+
+    <view v-if="aerialPlayerOpen" class="aerial-player-mask" @click="closeAerialPlayer">
+      <video
+        v-if="aerialPlayerSrc"
+        class="aerial-player"
+        :src="aerialPlayerSrc"
+        controls
+        autoplay
+        object-fit="contain"
+        @click.stop
+      />
+      <text class="aerial-player-close" @click.stop="closeAerialPlayer">关闭</text>
     </view>
 
   </view>
@@ -490,6 +546,12 @@ import {
   EARLY_STAGE_PRODUCT_TYPE_FILTERS,
   earlyProductTypeLabel
 } from '../../utils/early-stage-product.mjs'
+import {
+  aerialVideoFormatLabel,
+  formatAerialDuration,
+  formatAerialVideoSize,
+  saveAerialVideoToDevice
+} from '../../utils/building-aerial-videos.mjs'
 
 const BUILDING_ROW_CACHE_KEY = 'estate_mp_row_cache'
 
@@ -522,7 +584,11 @@ export default {
       unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS,
       /** 递增以驱动 bundle 本地数据的 computed 刷新（前期产品/图库等） */
       bundleViewTick: 0,
-      planAccessMe: null
+      planAccessMe: null,
+      aerialVideos: [],
+      aerialLoading: false,
+      aerialPlayerOpen: false,
+      aerialPlayerSrc: ''
     }
   },
   computed: {
@@ -655,6 +721,7 @@ export default {
     },
     activeTab(tab) {
       this.syncNavTitle(tab)
+      if (tab === '航拍') this.loadAerialVideos()
     },
     albumSubTabs: {
       handler(tabs) {
@@ -672,7 +739,8 @@ export default {
     if (tab && BUILDING_DETAIL_TABS.includes(tab)) this.activeTab = tab
     await this.resolveBuilding(this._buildingId)
     if (!this.building) return
-    if (!tab || !BUILDING_DETAIL_TABS.includes(tab)) this.syncNavTitle(this.activeTab)
+    this.syncNavTitle(this.activeTab)
+    if (this.activeTab === '航拍') await this.loadAerialVideos()
   },
   async onShow() {
     enableMpWechatShareAppMessageOnly()
@@ -735,6 +803,9 @@ export default {
     }
   },
   methods: {
+    formatAerialDuration,
+    formatAerialVideoSize,
+    aerialVideoFormatLabel,
     openDongtaiSchedule(kind) {
       const id = this.building && this.building.id
       if (!id) return
@@ -754,7 +825,7 @@ export default {
         return
       }
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       try {
@@ -787,6 +858,8 @@ export default {
       if (!BUILDING_DETAIL_TABS.includes(tab)) return
       if (this.activeTab === tab) return
       this.activeTab = tab
+      this.syncNavTitle(tab)
+      if (tab === '航拍') this.loadAerialVideos()
     },
     syncNavTitle(tab) {
       if (!this.building) return
@@ -796,12 +869,64 @@ export default {
       else if (tab === '楼盘相册') title = '楼盘相册'
       else if (tab === EARLY_STAGE_PRODUCT_TAB) title = EARLY_STAGE_PRODUCT_TAB
       else if (tab === BUILDING_LISTING_DYNAMICS_TAB) title = BUILDING_LISTING_DYNAMICS_TAB
+      else if (tab === '航拍') title = '航拍'
       uni.setNavigationBarTitle({ title })
+    },
+    aerialVideoUrl(row) {
+      const raw = row && row.url
+      if (!raw) return ''
+      return publicMediaUrl(raw)
+    },
+    async loadAerialVideos() {
+      if (!this._buildingId) return
+      this.aerialLoading = true
+      try {
+        const data = await mpEstateBuildingApi.listAerialVideos(this._buildingId)
+        this.aerialVideos = Array.isArray(data?.videos) ? data.videos : []
+      } catch {
+        this.aerialVideos = []
+      } finally {
+        this.aerialLoading = false
+      }
+    },
+    playAerialVideo(row) {
+      const src = this.aerialVideoUrl(row)
+      if (!src) {
+        uni.showToast({ title: '视频地址无效', icon: 'none' })
+        return
+      }
+      this.aerialPlayerSrc = src
+      this.aerialPlayerOpen = true
+    },
+    closeAerialPlayer() {
+      this.aerialPlayerOpen = false
+      this.aerialPlayerSrc = ''
+    },
+    downloadAerialVideo(row) {
+      const url = this.aerialVideoUrl(row)
+      if (!url) {
+        uni.showToast({ title: '视频地址无效', icon: 'none' })
+        return
+      }
+      uni.showLoading({ title: '下载中', mask: true })
+      saveAerialVideoToDevice(url, row)
+        .then((result) => {
+          if (this._buildingId && row?.id) {
+            mpEstateBuildingApi.recordAerialVideoDownload(this._buildingId, row.id).catch(() => {})
+          }
+          if (result.mode === 'album') {
+            uni.showToast({ title: '已保存到相册', icon: 'success' })
+            return
+          }
+          uni.showToast({ title: `已下载 ${result.fileName}`, icon: 'success' })
+        })
+        .catch(() => uni.showToast({ title: '下载失败', icon: 'none' }))
+        .finally(() => uni.hideLoading())
     },
     async refreshAfterSubpageReturn() {
       if (this._buildingId) {
         await syncAdminPlatformBundle(
-          () => mpAdminPlatformApi.getBundle(),
+          mpAdminPlatformApi.getBundle,
           (bundle) => mpAdminPlatformApi.putBundle(bundle)
         )
         try {
@@ -822,6 +947,7 @@ export default {
           /* ignore */
         }
       }
+      if (this.activeTab === '航拍') await this.loadAerialVideos()
       this.refreshBundleTabData()
     },
     refreshBundleTabData() {
@@ -1008,7 +1134,7 @@ export default {
     async ensurePlanShareCreated() {
       if (!this.building) return false
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       this.bundleViewTick += 1
@@ -2446,5 +2572,109 @@ export default {
   color: #fff;
   background: #be2d22;
   box-shadow: 0 4px 12px rgba(190, 45, 34, 0.28);
+}
+.aerial-panel {
+  padding: 12px 0 24px;
+}
+.aerial-empty {
+  text-align: center;
+  color: #999;
+  font-size: 14px;
+  padding: 48px 16px;
+}
+.aerial-row {
+  display: flex;
+  gap: 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid #f0ebe6;
+}
+.aerial-thumb-wrap {
+  position: relative;
+  width: 112px;
+  height: 84px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #eee;
+}
+.aerial-thumb {
+  width: 100%;
+  height: 100%;
+}
+.aerial-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 22px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.aerial-thumb-duration {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  font-size: 10px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 3px;
+}
+.aerial-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.aerial-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #222;
+}
+.aerial-meta {
+  font-size: 12px;
+  color: #888;
+}
+.aerial-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+}
+.aerial-btn {
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid #ddd;
+}
+.aerial-btn.primary {
+  border-color: #be2d22;
+}
+.aerial-btn-text {
+  font-size: 13px;
+  color: #be2d22;
+}
+.aerial-btn-text.muted {
+  color: #666;
+}
+.aerial-player-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+  background: rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.aerial-player {
+  width: 100%;
+  max-height: 70vh;
+}
+.aerial-player-close {
+  margin-top: 16px;
+  color: #fff;
+  font-size: 15px;
+  padding: 8px 20px;
 }
 </style>

@@ -133,7 +133,7 @@ export default {
   async onLoad(options) {
     const id = options && options.id != null ? String(options.id) : ''
     await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
+      mpAdminPlatformApi.getBundle,
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     await this.resolveBuilding(id)
@@ -333,7 +333,7 @@ export default {
           })
         }
         await syncAdminPlatformBundle(
-          () => mpAdminPlatformApi.getBundle(),
+          mpAdminPlatformApi.getBundle,
           (bundle) => mpAdminPlatformApi.putBundle(bundle)
         )
         const b = this.building

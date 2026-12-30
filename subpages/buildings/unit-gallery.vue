@@ -135,7 +135,7 @@ export default {
     },
     async syncAndRefresh() {
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       await this.fetchFoldersFromServer()

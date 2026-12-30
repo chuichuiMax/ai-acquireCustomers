@@ -143,7 +143,7 @@ export default {
     this.loadDoorMaskSettings()
     try {
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       await mpMeApi.get({ silentAuth: true })

@@ -264,6 +264,14 @@ export function request({
           reject(res)
           return
         }
+        if (res.statusCode === 304) {
+          const header = res.header || {}
+          resolve({
+            notModified: true,
+            etag: header.ETag || header.etag || ''
+          })
+          return
+        }
         if (res.statusCode >= 400) {
           reject(res)
           return

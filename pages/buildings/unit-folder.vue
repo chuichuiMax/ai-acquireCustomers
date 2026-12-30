@@ -164,7 +164,7 @@ export default {
     const buildingId = options && options.id != null ? String(options.id) : ''
     this.unitLabel = options && options.unitLabel ? decodeURIComponent(String(options.unitLabel)) : ''
     await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
+      mpAdminPlatformApi.getBundle,
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     this.folder = findUnitGalleryFolder(folderId)

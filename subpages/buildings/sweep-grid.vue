@@ -68,7 +68,7 @@ export default {
     this.buildingId = options && options.id != null ? String(options.id) : ''
     this.blockId = options && options.blockId != null ? String(options.blockId) : ''
     await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
+      mpAdminPlatformApi.getBundle,
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     await this.resolveBuilding()
@@ -78,7 +78,7 @@ export default {
   },
   async onShow() {
     await syncAdminPlatformBundle(
-      () => mpAdminPlatformApi.getBundle(),
+      mpAdminPlatformApi.getBundle,
       (bundle) => mpAdminPlatformApi.putBundle(bundle)
     )
     if (this.building && this.blockId) {

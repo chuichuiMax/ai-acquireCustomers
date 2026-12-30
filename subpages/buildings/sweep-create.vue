@@ -233,7 +233,7 @@ export default {
         return
       }
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       try {

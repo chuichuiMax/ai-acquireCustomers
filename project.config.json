@@ -1,5 +1,5 @@
 {
-  "description": "由 uni 编译到 unpackage/dist/dev/mp-weixin 后，请用微信开发者工具直接打开该目录（本文件会复制到编译目录，此处不要配置 miniprogramRoot）。若要从仓库根目录导入，请使用 project.config.root-import.json。",
+  "description": "请勿在本文件配置 miniprogramRoot（编译时会复制到 unpackage/dist/dev/mp-weixin）。微信开发者工具请直接打开该编译目录。若必须从仓库根导入，将 project.config.root-import.json 复制为 project.config.json 后再导入根目录。",
   "compileType": "miniprogram",
   "appid": "wxbc1fd0b5d620f2c6",
   "projectname": "ai-acquireCustomers",

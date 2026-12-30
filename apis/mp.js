@@ -656,7 +656,20 @@ export const mpEstateBuildingApi = {
       silentAuth: true,
       timeout: 15000
     })
-  }
+  },
+  listAerialVideos: (buildingId) =>
+    request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(buildingId)}/aerial-videos`,
+      silentAuth: true,
+      timeout: 60000
+    }),
+  recordAerialVideoDownload: (buildingId, videoId) =>
+    request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(buildingId)}/aerial-videos/${encodeURIComponent(videoId)}/download`,
+      method: 'POST',
+      silentAuth: true,
+      timeout: 15000
+    })
 }
 
 export const mpEmployeeApi = {
@@ -672,12 +685,18 @@ export const mpEmployeeApi = {
 /** 鸿扬百科：仅 /api/mp/*（PC /api/encyclopedia/* 不接受 MP JWT，回退只会误导为演示数据） */
 /** PC 管理平台 localStorage 数据集（动态/方案/扫楼等）服务端同步 */
 export const mpAdminPlatformApi = {
-  getBundle: () =>
-    request({
-      url: '/api/mp/admin-platform/bundle',
+  getBundle: ({ scope = 'light', buildingId, etag } = {}) => {
+    const params = []
+    if (scope) params.push(`scope=${encodeURIComponent(scope)}`)
+    if (buildingId) params.push(`buildingId=${encodeURIComponent(String(buildingId))}`)
+    const suffix = params.length ? `?${params.join('&')}` : ''
+    return request({
+      url: `/api/mp/admin-platform/bundle${suffix}`,
+      header: etag ? { 'If-None-Match': String(etag) } : {},
       silentAuth: true,
       timeout: 15000
-    }),
+    })
+  },
   listUnitGalleryImages: (folderId) =>
     request({
       url: `/api/mp/admin-platform/unit-gallery-images?folderId=${encodeURIComponent(folderId)}`,

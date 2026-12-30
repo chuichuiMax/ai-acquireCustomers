@@ -533,7 +533,7 @@ export default {
         return
       }
       await syncAdminPlatformBundle(
-        () => mpAdminPlatformApi.getBundle(),
+        mpAdminPlatformApi.getBundle,
         (bundle) => mpAdminPlatformApi.putBundle(bundle)
       )
       try {
@@ -579,7 +579,7 @@ export default {
     async refreshAfterSubpageReturn() {
       if (this._buildingId) {
         await syncAdminPlatformBundle(
-          () => mpAdminPlatformApi.getBundle(),
+          mpAdminPlatformApi.getBundle,
           (bundle) => mpAdminPlatformApi.putBundle(bundle)
         )
         try {
