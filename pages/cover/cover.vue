@@ -349,22 +349,9 @@ export default {
       this.sourceFoldersLoading = true
       this.sourceFolderErrors = { private: false, enterprise: false }
       try {
-        const scopes = ['private', 'enterprise']
-        const responses = await Promise.allSettled(scopes.map((scope) => mpContentApi.galleries(scope)))
-        let folders = []
+        const data = await mpContentApi.galleries()
+        const folders = data.galleries || []
         const errors = { private: false, enterprise: false }
-        responses.forEach((result, index) => {
-          if (result.status === 'fulfilled') folders = folders.concat(result.value.galleries || [])
-          else errors[scopes[index]] = true
-        })
-        if (!folders.length || errors.private || errors.enterprise) {
-          try {
-            const data = await mpContentApi.galleries()
-            folders = data.galleries || []
-            errors.private = false
-            errors.enterprise = false
-          } catch (error) {}
-        }
         this.sourceFolders = normalizeImageSourceFolders(folders)
         this.sourceFolderErrors = errors
       } catch (error) {
@@ -418,15 +405,23 @@ export default {
       } })
     },
     async initializeDrafts() {
-      await Promise.all([this.loadSourceFolders(), this.loadSaveTargets(), this.loadTransferProfiles(false)])
-      await this.loadRemoteDrafts()
+      this.loadSourceFolders()
+      const remoteDrafts = mpImageDesignApi.drafts().then(
+        (data) => ({ ok: true, drafts: data.drafts || data }),
+        () => ({ ok: false })
+      )
+      await Promise.all([this.loadSaveTargets(), this.loadTransferProfiles(false)])
+      const remote = await remoteDrafts
+      if (remote.ok) {
+        this.applyDrafts(remote.drafts)
+        this.draftSyncIssue = false
+      } else {
+        this.applyDrafts(this.loadCachedDrafts() || this.drafts)
+        this.draftSyncIssue = true
+      }
       // 新进入页面需重新选原房图；选图、预览返回时不重新恢复草稿。
       this.drafts = { ...this.drafts, redesign: updateImageDesignDraftImage(this.drafts.redesign, 'source', null) }
       this.draftsInitialized = true
-    },
-    async loadRemoteDrafts() {
-      const cached = this.loadCachedDrafts()
-      try { const data = await mpImageDesignApi.drafts(); this.applyDrafts(data.drafts || data); this.draftSyncIssue = false } catch (error) { this.applyDrafts(cached || this.drafts); this.draftSyncIssue = true }
     },
     loadCachedDrafts() { try { const raw = uni.getStorageSync(DRAFT_CACHE_KEY); return raw ? JSON.parse(raw) : null } catch (error) { return null } },
     applyDrafts(received) {

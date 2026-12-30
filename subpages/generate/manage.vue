@@ -25,15 +25,30 @@
             <text v-for="name in videoStyleTagNames(item)" :key="name" class="spec-chip">{{ name }}</text>
           </view>
           <video
-            v-if="videoPlayback(item)"
+            v-if="playingVideoId === item.id && videoPlayback(item)"
             :id="videoElementId(item)"
             class="record-video"
             :src="videoPlayback(item)"
             controls
+            autoplay
             object-fit="contain"
             @click.stop
             @play="onVideoPlay(item)"
           />
+          <view
+            v-else-if="videoPlayback(item)"
+            class="record-video record-poster"
+            @click.stop="playVideo(item)"
+          >
+            <image
+              v-if="videoPoster(item)"
+              class="record-poster-image"
+              :src="videoPoster(item)"
+              mode="aspectFill"
+              lazy-load
+            />
+            <text class="record-play">播放</text>
+          </view>
           <text v-else class="video-wait" :class="videoStatusClass(item)">{{ videoStatus(item) }}</text>
           <view class="video-meta">
             <text>尺寸：{{ videoPixelSize(item) }}</text>
@@ -234,6 +249,21 @@ export default {
       const url = item && item.result && item.result.playback_url
       return url ? mediaUrl(url) : ''
     },
+    videoPoster(item) {
+      const url = String((item && item.poster_url) || '')
+      if (!/\.thumb\.|x-oss-process=/i.test(url)) return ''
+      return mediaUrl(url)
+    },
+    playVideo(item) {
+      const id = item && item.id
+      if (!id || !this.videoPlayback(item)) return
+      if (this.playingVideoId && this.playingVideoId !== id) this.pauseVideo(this.playingVideoId)
+      this.playingVideoId = id
+      this.$nextTick(() => {
+        const ctx = uni.createVideoContext(this.videoElementId(item), this)
+        if (ctx && ctx.play) ctx.play()
+      })
+    },
     videoStatus(item) {
       return videoStatusLabel(item.status, item)
     },
@@ -310,6 +340,7 @@ export default {
       this.load()
     },
     async load() {
+      this.playingVideoId = ''
       this.loading = true
       try {
         if (this.serviceEntry === '视频生产') {
@@ -520,6 +551,25 @@ export default {
   margin-bottom: 8px;
   border-radius: 10px;
   background: #111;
+}
+.record-poster {
+  position: relative;
+  overflow: hidden;
+}
+.record-poster-image {
+  width: 100%;
+  height: 200px;
+}
+.record-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
 }
 .video-wait {
   display: block;

@@ -89,7 +89,7 @@
           v-else-if="coverUrl"
           class="cover"
           :key="coverMediaKey"
-          :src="coverUrl"
+          :src="coverPreviewUrl"
           mode="widthFix"
         />
         <text v-else-if="coverFailed" class="error">{{ coverErrorText }}</text>
@@ -244,6 +244,11 @@ export default {
       if (!isVideoCoverReady(this.job)) return ''
       const url = this.job && this.job.result && this.job.result.cover && this.job.result.cover.playback_url
       return url ? mediaUrl(url) : ''
+    },
+    coverPreviewUrl() {
+      if (!this.coverUrl) return ''
+      const url = this.job.result.cover.preview_url
+      return url ? mediaUrl(url) : this.coverUrl
     },
     coverMediaKey() {
       const cover = this.job && this.job.result && this.job.result.cover

@@ -16,6 +16,15 @@ test('manage list drops strategy fields and shows title/body with ellipsis', () 
   assert.match(page, /value ellipsis/)
 })
 
+test('manage list shows cover thumbnails and loads a video only after play', () => {
+  assert.match(page, /thumbUrl\(item\.cover_file_url, 400\)/)
+  assert.match(page, /lazy-load/)
+  assert.match(page, /v-if="playingVideoId === item.id && videoPlayback\(item\)"/)
+  assert.match(page, /@click\.stop="playVideo\(item\)"/)
+  assert.match(page, /videoPoster\(item\)/)
+  assert.match(page, /x-oss-process=/)
+})
+
 test('manage list resolves production status via shared helper', () => {
   assert.match(page, /resolveProductionStatusLabel/)
   assert.match(page, /if \(label === '失败'\) return 'is-failed'/)

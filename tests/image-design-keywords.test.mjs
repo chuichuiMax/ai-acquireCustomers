@@ -25,7 +25,7 @@ function createPage(api = {}) {
   const toasts = []
   const page = runInNewContext(`${script}\npage`, {
     ...logic, toggleTransferElementValue: logic.toggleTransferElement,
-    TabBar: {}, ImageSourceSelector: {}, SaveTargetSheet: {}, CaseStyleFilter: {}, internalPageMixin: {},
+    TabBar: {}, CaseGalleryPickerWorkspace: {}, ImageSourceSelector: {}, SaveTargetSheet: {}, CaseStyleFilter: {}, internalPageMixin: {},
     mpImageDesignApi: api, mediaUrl: (url) => url, imageSourceLabel: logic.imageSourceLabel,
     errorMessage: (error) => error.message, uni: { showToast: ({ title }) => toasts.push(title) }
   })
@@ -197,7 +197,10 @@ test('default description is exactly two paragraphs separated by one newline', (
 test('offline reopening resets cached custom keywords to defaults', async () => {
   const { instance } = createPage({ drafts: async () => { throw new Error('offline') } })
   instance.loadCachedDrafts = () => ({ redesign: { ...readyDraft(), description_keywords: ['暖色灯光'] } })
-  await instance.loadRemoteDrafts()
+  instance.loadSourceFolders = async () => {}
+  instance.loadSaveTargets = async () => {}
+  instance.loadTransferProfiles = async () => {}
+  await instance.initializeDrafts()
   assert.deepEqual(instance.activeDraft.description_keywords, defaults)
   assert.equal(instance.draftSyncIssue, true)
 })
