@@ -161,6 +161,22 @@ export function mediaKindFromUploadPicker(fileOrSlot) {
   return officeKindFromFileName(name) || 'image'
 }
 
+/** wx.chooseMedia 返回值在 iOS 上 path 常无扩展名，需结合 fileType / duration 判断 */
+export function mediaKindFromChooseMediaFile(file) {
+  if (!file || typeof file !== 'object') return 'image'
+  if (file.fileType === 'video') return 'video'
+  const duration = Number(file.duration)
+  if (Number.isFinite(duration) && duration > 0) return 'video'
+  const path = file.tempFilePath || file.path || ''
+  return mediaKindFromUploadPicker({
+    fileType: file.fileType,
+    path,
+    tempFilePath: path,
+    name: file.name,
+    size: file.size
+  })
+}
+
 export function unitGalleryUploadSizeLimitBytes(kind) {
   const mediaKind = String(kind || '').toLowerCase()
   if (mediaKind === 'video') return UNIT_GALLERY_VIDEO_MAX_BYTES

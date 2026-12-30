@@ -360,7 +360,8 @@ import {
   unitGalleryUploadFieldHint,
   unitGalleryUploadSizeHint,
   unitGalleryUploadFileWithinSizeLimit,
-  unitGalleryUploadTooLargeMessage
+  unitGalleryUploadTooLargeMessage,
+  mediaKindFromChooseMediaFile
 } from '../../utils/admin-platform-unit-galleries.mjs'
 import {
   buildEncyclopediaH5Link,
@@ -977,10 +978,12 @@ export default {
         const added = []
         let skippedSize = false
         for (const file of list) {
+          const path = file.tempFilePath || file.path
+          const kind = mediaKindFromChooseMediaFile(file)
           const slot = {
-            path: file.tempFilePath || file.path,
-            preview: file.thumbTempFilePath || file.tempFilePath || file.path,
-            kind: file.fileType === 'video' ? 'video' : 'image',
+            path,
+            preview: file.thumbTempFilePath || path,
+            kind,
             size: file.size
           }
           if (!unitGalleryUploadFileWithinSizeLimit(slot)) {
@@ -1002,10 +1005,10 @@ export default {
       const failChooseMedia = (err) => {
         const errMsg = String((err && err.errMsg) || '')
         if (/cancel/i.test(errMsg)) return
-        this.pickImageAlbumFallback(remain, appendTempFiles)
+        this.pickVideoAlbumFallback(remain, appendTempFiles)
       }
       if (typeof uni.chooseMedia !== 'function') {
-        this.pickImageAlbumFallback(remain, appendTempFiles)
+        this.pickVideoAlbumFallback(remain, appendTempFiles)
         return
       }
       openCaseSystemPage(
@@ -1014,10 +1017,41 @@ export default {
           count: remain,
           mediaType: ['image', 'video'],
           sourceType: ['album', 'camera'],
-          sizeType: ['compressed', 'original'],
-          maxDuration: 120,
+          sizeType: ['original'],
+          maxDuration: 60,
           success: (res) => appendTempFiles(res.tempFiles || []),
           fail: failChooseMedia
+        },
+        this
+      )
+    },
+    pickVideoAlbumFallback(remain, appendTempFiles) {
+      if (typeof uni.chooseVideo !== 'function') {
+        this.pickImageAlbumFallback(remain, appendTempFiles)
+        return
+      }
+      openCaseSystemPage(
+        'chooseVideo',
+        {
+          sourceType: ['album'],
+          compressed: false,
+          success: (res) => {
+            if (!res || !res.tempFilePath) return
+            appendTempFiles([
+              {
+                tempFilePath: res.tempFilePath,
+                thumbTempFilePath: res.thumbTempFilePath,
+                fileType: 'video',
+                size: res.size,
+                duration: res.duration
+              }
+            ])
+          },
+          fail: (err) => {
+            const errMsg = String((err && err.errMsg) || '')
+            if (/cancel/i.test(errMsg)) return
+            this.pickImageAlbumFallback(remain, appendTempFiles)
+          }
         },
         this
       )

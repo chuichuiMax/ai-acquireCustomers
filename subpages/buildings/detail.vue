@@ -547,6 +547,7 @@ import {
   earlyProductTypeLabel
 } from '../../utils/early-stage-product.mjs'
 import {
+  aerialVideoExceedsMpDownloadLimit,
   aerialVideoFormatLabel,
   formatAerialDuration,
   formatAerialVideoSize,
@@ -908,6 +909,23 @@ export default {
         uni.showToast({ title: '视频地址无效', icon: 'none' })
         return
       }
+      if (aerialVideoExceedsMpDownloadLimit(row)) {
+        const sizeText = formatAerialVideoSize(row.sizeBytes) || '超过 200MB'
+        uni.showModal({
+          title: '无法直接下载',
+          content: `该视频约 ${sizeText}。微信小程序单次下载上限为 200MB，请复制链接到手机浏览器下载，或在 PC 楼盘管理「航拍」中下载。`,
+          confirmText: '复制链接',
+          cancelText: '知道了',
+          success: (res) => {
+            if (!res.confirm) return
+            uni.setClipboardData({
+              data: url,
+              success: () => uni.showToast({ title: '链接已复制', icon: 'success' })
+            })
+          }
+        })
+        return
+      }
       uni.showLoading({ title: '下载中', mask: true })
       saveAerialVideoToDevice(url, row)
         .then((result) => {
@@ -920,7 +938,12 @@ export default {
           }
           uni.showToast({ title: `已下载 ${result.fileName}`, icon: 'success' })
         })
-        .catch(() => uni.showToast({ title: '下载失败', icon: 'none' }))
+        .catch((err) => {
+          const msg = err?.message === 'exceed_mp_limit'
+            ? '超过微信 200MB 下载上限'
+            : '下载失败，可检查网络或改用复制链接'
+          uni.showToast({ title: msg, icon: 'none' })
+        })
         .finally(() => uni.hideLoading())
     },
     async refreshAfterSubpageReturn() {

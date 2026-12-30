@@ -12,6 +12,7 @@ import {
   UNIT_GALLERY_VIDEO_MAX_BYTES,
   unitGalleryUploadFileWithinSizeLimit,
   unitGalleryUploadTooLargeMessage,
+  mediaKindFromChooseMediaFile,
   buildUnitGalleryShareTitle,
   formatUnitFolderLabel,
   formatUnitGalleryAddressLine,
@@ -207,6 +208,19 @@ test('pickUnitGalleryUploadUrl and display urls handle PC and mp payloads', () =
   const display = unitGalleryImageDisplayUrl('/public/a.png')
   assert.ok(display.includes('/public/a.png'))
   assert.ok(!display.includes('access_token'))
+})
+
+test('mediaKindFromChooseMediaFile detects iOS chooseMedia rows', () => {
+  assert.equal(mediaKindFromChooseMediaFile({ fileType: 'video', tempFilePath: 'wxfile://tmp' }), 'video')
+  assert.equal(
+    mediaKindFromChooseMediaFile({ fileType: 'image', duration: 12, tempFilePath: 'wxfile://tmp' }),
+    'video'
+  )
+  assert.equal(
+    mediaKindFromChooseMediaFile({ tempFilePath: 'wxfile://tmp/abc.mov' }),
+    'video'
+  )
+  assert.equal(mediaKindFromChooseMediaFile({ tempFilePath: 'wxfile://tmp/abc.jpg' }), 'image')
 })
 
 test('unit gallery upload rules by material tab', () => {
