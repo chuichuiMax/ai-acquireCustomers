@@ -599,6 +599,12 @@ export const mpEstateBuildingApi = {
       silentAuth: true,
       timeout: 15000
     }),
+  getSection: (id, section) =>
+    request({
+      url: `/api/mp/estate-buildings/${encodeURIComponent(id)}/sections/${encodeURIComponent(section)}`,
+      silentAuth: true,
+      timeout: 20000
+    }),
   listProjects: (buildingId, params = {}) => {
     const query = Object.entries(params)
       .filter(([, value]) => value !== '' && value != null)

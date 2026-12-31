@@ -667,7 +667,7 @@ export default {
       return Boolean(this.spaceTag(item))
     },
     imageSrc(item) {
-      return unitGalleryImageDisplayUrl(item && item.url, BASE_URL)
+      return unitGalleryImageDisplayUrl(item, BASE_URL)
     },
     isRoamingItem(item) {
       return unitGalleryIsRoamingMaterial(item && item.materialType)

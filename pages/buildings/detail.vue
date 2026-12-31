@@ -332,8 +332,7 @@ import {
   UNIT_GALLERY_MATERIAL_TABS,
   UNIT_GALLERY_SCHEME_ALL,
   ensureUnitGalleryFolderForPlan,
-  folderHasMaterialType,
-  unitGalleriesForBuilding,
+  unitMaterialHasContentForUnit,
   unitGalleryDocumentIconSrc,
   unitGalleryDocumentLabel
 } from '../../utils/admin-platform-unit-galleries.mjs'
@@ -345,6 +344,15 @@ import {
 import { syncAdminPlatformBundle } from '../../utils/admin-platform-pc-bundle.mjs'
 import { mpAdminPlatformApi, mpEstateBuildingApi } from '../../apis/mp'
 import { fetchEstateBuildingById, findEstateBuilding, normalizeEstateBuildingRow } from '../../utils/estate-buildings.mjs'
+import {
+  ESTATE_BUILDING_SECTION_DETAIL,
+  ESTATE_BUILDING_SECTION_FLOOR_PLANS,
+  estateBuildingSectionSlugForTab,
+  fetchEstateBuildingSection,
+  mergeEstateBuildingSection,
+  persistEstateBuildingBundleSection,
+  unitGalleryMaterialByFolderFromSection
+} from '../../utils/estate-building-sections.mjs'
 import { BUILDING_NEWS_TYPE_FILTERS, buildingNewsTypeLabel } from '../../utils/building-news-types.mjs'
 import {
   BUILDING_DETAIL_DEFAULT_TAB,
@@ -383,7 +391,10 @@ export default {
       sweepCardFields: SWEEP_CARD_FIELDS,
       _buildingId: '',
       unitMaterialTabs: UNIT_GALLERY_MATERIAL_TABS,
-      bundleViewTick: 0
+      bundleViewTick: 0,
+      unitGalleryMaterialByFolder: {},
+      sectionLoaded: {},
+      buildingApiUsesSections: true
     }
   },
   computed: {
@@ -527,15 +538,69 @@ export default {
     unitThumbSrc(unit) {
       return unitImageSrc(unit, BASE_URL)
     },
+    async loadBuildingFullFallback(id) {
+      await syncAdminPlatformBundle(
+        mpAdminPlatformApi.getBundle,
+        (bundle) => mpAdminPlatformApi.putBundle(bundle)
+      )
+      this.building = await fetchEstateBuildingById((buildingId) => mpEstateBuildingApi.get(buildingId), id)
+      this.buildingApiUsesSections = false
+      this.sectionLoaded = { legacy: true }
+      try {
+        const fpData = await fetchEstateBuildingSection(
+          (buildingId, slug) => mpEstateBuildingApi.getSection(buildingId, slug),
+          id,
+          ESTATE_BUILDING_SECTION_FLOOR_PLANS
+        )
+        this.unitGalleryMaterialByFolder = unitGalleryMaterialByFolderFromSection(fpData)
+      } catch {
+        this.unitGalleryMaterialByFolder = {}
+      }
+    },
+    async loadBuildingSection(section) {
+      if (!this._buildingId || !section || this.sectionLoaded[section]) return
+      const data = await fetchEstateBuildingSection(
+        (buildingId, slug) => mpEstateBuildingApi.getSection(buildingId, slug),
+        this._buildingId,
+        section
+      )
+      if (section === 'building-news' || section === 'early-stage-plans' || section === 'listing-dynamics') {
+        persistEstateBuildingBundleSection(this.building, section, data)
+      } else {
+        this.building = mergeEstateBuildingSection(this.building, section, data)
+      }
+      if (section === ESTATE_BUILDING_SECTION_FLOOR_PLANS) {
+        this.unitGalleryMaterialByFolder = unitGalleryMaterialByFolderFromSection(data)
+      }
+      this.sectionLoaded = { ...this.sectionLoaded, [section]: true }
+    },
+    async ensureTabSection(tab) {
+      const section = estateBuildingSectionSlugForTab(tab)
+      if (!section || section === ESTATE_BUILDING_SECTION_DETAIL) return
+      if (this.sectionLoaded[section]) {
+        this.refreshBundleTabData()
+        return
+      }
+      try {
+        await this.loadBuildingSection(section)
+        this.profile = buildingProfile(this.building)
+        this.refreshBundleTabData()
+      } catch (error) {
+        const status = error && (error.statusCode || error.status)
+        if (status === 404 && this.buildingApiUsesSections) {
+          await this.loadBuildingFullFallback(this._buildingId)
+          this.profile = buildingProfile(this.building)
+          this.refreshBundleTabData()
+        }
+      }
+    },
     async resolveBuilding(id) {
       if (!id) {
         this.building = null
         return
       }
-      await syncAdminPlatformBundle(
-        mpAdminPlatformApi.getBundle,
-        (bundle) => mpAdminPlatformApi.putBundle(bundle)
-      )
+      this.sectionLoaded = {}
+      this.buildingApiUsesSections = true
       try {
         const raw = uni.getStorageSync(BUILDING_ROW_CACHE_KEY)
         const cached = typeof raw === 'string' ? JSON.parse(raw) : raw
@@ -548,23 +613,37 @@ export default {
       if (!this.building) {
         this.building = findEstateBuilding(loadBuildingsCached().map(normalizeEstateBuildingRow), id)
       }
-      if (!this.building) {
-        try {
-          this.building = await fetchEstateBuildingById((buildingId) => mpEstateBuildingApi.get(buildingId), id)
-        } catch {
+      try {
+        const data = await fetchEstateBuildingSection(
+          (buildingId, slug) => mpEstateBuildingApi.getSection(buildingId, slug),
+          id,
+          ESTATE_BUILDING_SECTION_DETAIL
+        )
+        this.building = mergeEstateBuildingSection(this.building, ESTATE_BUILDING_SECTION_DETAIL, data)
+        this.sectionLoaded = { [ESTATE_BUILDING_SECTION_DETAIL]: true }
+      } catch (error) {
+        const status = error && (error.statusCode || error.status)
+        if (status === 404) {
+          try {
+            await this.loadBuildingFullFallback(id)
+          } catch {
+            if (!this.building) this.building = null
+          }
+        } else if (!this.building) {
           this.building = null
         }
       }
       if (!this.building) return
       this.profile = buildingProfile(this.building)
-      this.units = unitsForBuilding(this.building)
-      this.refreshNews()
-      this.refreshSweeps()
+      await this.ensureTabSection(this.activeTab)
+      if (!this.sectionLoaded['floor-plans']) this.units = []
+      else this.units = unitsForBuilding(this.building)
     },
     switchTab(tab) {
       if (!BUILDING_DETAIL_TABS.includes(tab)) return
       if (this.activeTab === tab) return
       this.activeTab = tab
+      this.ensureTabSection(tab)
     },
     syncNavTitle(tab) {
       if (!this.building) return
@@ -577,11 +656,27 @@ export default {
       uni.setNavigationBarTitle({ title })
     },
     async refreshAfterSubpageReturn() {
-      if (this._buildingId) {
-        await syncAdminPlatformBundle(
-          mpAdminPlatformApi.getBundle,
-          (bundle) => mpAdminPlatformApi.putBundle(bundle)
-        )
+      if (!this._buildingId) return
+      await syncAdminPlatformBundle(
+        mpAdminPlatformApi.getBundle,
+        (bundle) => mpAdminPlatformApi.putBundle(bundle)
+      )
+      if (this.buildingApiUsesSections) {
+        const section = estateBuildingSectionSlugForTab(this.activeTab)
+        if (section) {
+          const next = { ...this.sectionLoaded }
+          delete next[section]
+          delete next[ESTATE_BUILDING_SECTION_DETAIL]
+          this.sectionLoaded = next
+          try {
+            await this.loadBuildingSection(ESTATE_BUILDING_SECTION_DETAIL)
+            this.profile = buildingProfile(this.building)
+            await this.ensureTabSection(this.activeTab)
+          } catch {
+            /* ignore */
+          }
+        }
+      } else {
         try {
           const fresh = await fetchEstateBuildingById(
             (buildingId) => mpEstateBuildingApi.get(buildingId),
@@ -794,13 +889,12 @@ export default {
     unitBedroomLabel,
     unitMaterialHasContent(unit, materialType) {
       void this.bundleViewTick
-      if (!this.building || !unit) return false
-      const unitId = unit.id != null ? String(unit.id) : ''
-      if (!unitId) return false
-      const folders = unitGalleriesForBuilding(this.building, unitId)
-      const folder = folders[0]
-      if (!folder) return false
-      return folderHasMaterialType(folder.id, materialType)
+      return unitMaterialHasContentForUnit(
+        this.building,
+        this.unitGalleryMaterialByFolder,
+        unit,
+        materialType
+      )
     },
     openUnitMaterials(unit, tab = '平面图') {
       if (!this.building) return

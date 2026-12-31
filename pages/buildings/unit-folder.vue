@@ -224,7 +224,7 @@ export default {
       if (!url) return ''
       if (url.startsWith('data:') || url.startsWith('wxfile://')) return url
       if (url.startsWith('/static/')) return url
-      return unitGalleryImageDisplayUrl(url, BASE_URL)
+      return unitGalleryImageDisplayUrl(item, BASE_URL)
     },
     isSelected(id) {
       return this.selectedIds.includes(id)

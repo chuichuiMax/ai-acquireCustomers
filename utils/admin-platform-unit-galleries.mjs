@@ -106,11 +106,42 @@ export function ensureUnitGalleryFolderForPlan(building = {}, unit = {}, created
   return row
 }
 
+export function folderHasMaterialTypeInSummary(materialByFolder, folderId, materialType) {
+  const fid = String(folderId || '')
+  const tab = String(materialType || '').trim()
+  if (!fid || !tab) return false
+  const map = materialByFolder && typeof materialByFolder === 'object' ? materialByFolder : null
+  if (!map) return false
+  const types = map[fid]
+  return Array.isArray(types) && types.includes(tab)
+}
+
 export function folderHasMaterialType(folderId, materialType) {
   const fid = String(folderId || '')
   const tab = String(materialType || '').trim()
   if (!fid || !tab) return false
-  return unitGalleryImagesForFolder(fid).some((row) => String(row.materialType || '') === tab)
+  if (unitGalleryImagesForFolder(fid).some((row) => String(row.materialType || '') === tab)) {
+    return true
+  }
+  return unitGalleryLinksForFolder(fid).some((row) => String(row.materialType || '') === tab)
+}
+
+export function unitGalleryFolderIdForUnit(building, unit) {
+  const unitId = unit && unit.id != null ? String(unit.id) : ''
+  if (!building || !unitId) return ''
+  const folders = unitGalleriesForBuilding(building, unitId)
+  if (folders[0] && folders[0].id != null) return String(folders[0].id)
+  const buildingId = buildingIdOf(building)
+  if (!buildingId) return ''
+  return unitGalleryFolderId(buildingId, unitId)
+}
+
+export function unitMaterialHasContentForUnit(building, materialByFolder, unit, materialType) {
+  if (!building || !unit) return false
+  const folderId = unitGalleryFolderIdForUnit(building, unit)
+  if (!folderId) return false
+  if (folderHasMaterialTypeInSummary(materialByFolder, folderId, materialType)) return true
+  return folderHasMaterialType(folderId, materialType)
 }
 
 export function unitGalleryMaterialNeedsSpace(materialType) {
@@ -554,9 +585,21 @@ function unitGalleryShareImagePathOnce(raw) {
   return raw
 }
 
-/** 小程序 `<image>` / 预览用：公有路径直链，私有封面 URL 带 access_token */
-export function unitGalleryImageDisplayUrl(url, baseUrl = '') {
-  const raw = String(url || '').trim()
+function unitGalleryImageRow(input) {
+  if (input && typeof input === 'object' && !Array.isArray(input)) return input
+  return { url: String(input || '').trim() }
+}
+
+/** 网格用 WebP 缩略图（``thumbnail_file_url``）；预览用 {@link unitGalleryImageOriginalUrl} 原图 */
+export function unitGalleryImageDisplayUrl(itemOrUrl, baseUrl = '') {
+  const item = unitGalleryImageRow(itemOrUrl)
+  const thumb =
+    item.thumbnail_file_url ||
+    item.thumbnail_url ||
+    item.thumb_url ||
+    ''
+  if (thumb) return mediaUrl(thumb)
+  const raw = String(item.url || '').trim()
   if (!raw) return ''
   if (raw.startsWith('data:') || raw.startsWith('wxfile://') || raw.startsWith('/static/')) return raw
   const publicPath = unitGalleryShareImagePath(raw)

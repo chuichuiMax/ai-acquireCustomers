@@ -208,6 +208,12 @@ test('pickUnitGalleryUploadUrl and display urls handle PC and mp payloads', () =
   const display = unitGalleryImageDisplayUrl('/public/a.png')
   assert.ok(display.includes('/public/a.png'))
   assert.ok(!display.includes('access_token'))
+  const thumbDisplay = unitGalleryImageDisplayUrl({
+    url: '/public/images/estate-unit-gallery/a.png',
+    thumbnail_file_url: '/api/mp/admin-platform/unit-gallery-images/ugi-1/thumbnail'
+  })
+  assert.ok(thumbDisplay.includes('/api/mp/admin-platform/unit-gallery-images/ugi-1/thumbnail'))
+  assert.ok(!thumbDisplay.includes('/public/images/estate-unit-gallery/a.png'))
 })
 
 test('mediaKindFromChooseMediaFile detects iOS chooseMedia rows', () => {
