@@ -189,12 +189,14 @@
     <view class="submit-bar">
       <view class="submit-row">
         <view class="quote-wrap">
-          <text class="quote-main">
+          <text class="quote-main">本月已使用 {{ monthlyUsed }} 条</text>
+          <text class="quote-balance">剩余 {{ monthlyRemainingText }}</text>
+          <text v-if="false" class="quote-main">
             预计
             <text class="quote-points">{{ estimatedPoints ?? '-' }}</text>
             积分
           </text>
-          <text class="quote-balance">账户可用 {{ points.company_balance ?? '-' }}</text>
+          <text v-if="false" class="quote-balance">账户可用 {{ points.company_balance ?? '-' }}</text>
         </view>
         <button class="submit" :loading="submitting" :disabled="!canSubmit || submitting" @click="submit">
           生成视频
@@ -284,6 +286,19 @@ export default {
       const cover = this.withCover ? Number(this.catalog.cover_points || 0) : 0
       return Math.round((Number(rate) * Number(this.duration) + cover) * 100) / 100
     },
+    monthlyUsed() {
+      return Number(this.points.monthly_used ?? 0)
+    },
+    monthlyRemainingText() {
+      if (this.points.monthly_unlimited) return '不限'
+      if (this.points.monthly_remaining == null) return '-'
+      return String(this.points.monthly_remaining)
+    },
+    monthlyQuotaOpen() {
+      if (this.points.monthly_unlimited) return true
+      if (this.points.monthly_remaining == null) return true
+      return Number(this.points.monthly_remaining) > 0
+    },
     ownVoiceEnabled() {
       return this.catalog.own_voice_enabled === true
     },
@@ -307,6 +322,7 @@ export default {
       }
       if (this.ownVoiceOn && !this.ownVoiceId) return false
       if (this.withCover && (!String(this.coverTitle || '').trim() || !String(this.coverSubtitle || '').trim())) return false
+      if (!this.monthlyQuotaOpen) return false
       return true
     }
   },

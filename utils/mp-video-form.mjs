@@ -500,3 +500,9 @@ export function mergeProductionRecords(contentItems, videoJobs) {
   }))
   return [...contents, ...videos].sort((a, b) => String(b.sort_at).localeCompare(String(a.sort_at)))
 }
+
+export function pickNextProductionRecord(contentHead, videoHead) {
+  if (!contentHead) return videoHead ? 'video' : ''
+  if (!videoHead) return 'content'
+  return String(contentHead.created_at || '') >= String(videoHead.created_at || '') ? 'content' : 'video'
+}

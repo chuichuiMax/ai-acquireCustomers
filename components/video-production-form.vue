@@ -282,12 +282,14 @@
       </text>
       <view class="submit-row">
         <view class="quote-wrap">
-          <text class="quote-main">
+          <text class="quote-main">本月已使用 {{ monthlyUsed }} 条</text>
+          <text class="quote-balance">剩余 {{ monthlyRemainingText }}</text>
+          <text v-if="false" class="quote-main">
             预计
             <text class="quote-points">{{ quotedPoints ?? '-' }}</text>
             积分
           </text>
-          <text class="quote-balance">账户可用 {{ points.company_balance ?? '-' }}</text>
+          <text v-if="false" class="quote-balance">账户可用 {{ points.company_balance ?? '-' }}</text>
         </view>
         <button
           class="submit"
@@ -477,8 +479,21 @@ export default {
     activeVisualTags() {
       return (this.activeVisualGroup && this.activeVisualGroup.tags) || []
     },
+    monthlyUsed() {
+      return Number(this.points.monthly_used ?? 0)
+    },
+    monthlyRemainingText() {
+      if (this.points.monthly_unlimited) return '不限'
+      if (this.points.monthly_remaining == null) return '-'
+      return String(this.points.monthly_remaining)
+    },
+    monthlyQuotaOpen() {
+      if (this.points.monthly_unlimited) return true
+      if (this.points.monthly_remaining == null) return true
+      return Number(this.points.monthly_remaining) > 0
+    },
     canSubmit() {
-      return canSubmitVideo({ form: this.form, images: this.selectedImages })
+      return canSubmitVideo({ form: this.form, images: this.selectedImages }) && this.monthlyQuotaOpen
     },
     quotedPoints() {
       const points = quoteVideoPoints({

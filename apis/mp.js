@@ -775,10 +775,12 @@ export const mpVideoApi = {
     uploadFile({ url: '/api/mp/video/talking/voices', filePath, name: 'file' }),
   deleteTalkingVoice: (voiceId) =>
     request({ url: `/api/mp/video/talking/voices/${encodeURIComponent(voiceId)}`, method: 'DELETE' }),
-  listJobs: (status, kind) => {
+  listJobs: (status, kind, extra = {}) => {
     const query = []
     if (status) query.push(`status=${encodeURIComponent(status)}`)
     if (kind) query.push(`kind=${encodeURIComponent(kind)}`)
+    if (extra.page) query.push(`page=${encodeURIComponent(extra.page)}`)
+    if (extra.page_size) query.push(`page_size=${encodeURIComponent(extra.page_size)}`)
     return request({ url: `/api/mp/video/jobs${query.length ? `?${query.join('&')}` : ''}` })
   },
   getJob: (jobId) => request({ url: `/api/mp/video/jobs/${encodeURIComponent(jobId)}` }),

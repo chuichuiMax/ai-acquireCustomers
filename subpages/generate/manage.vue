@@ -128,6 +128,11 @@
         </view>
       </template>
     </view>
+    <view v-if="items.length" class="list-footer">
+      <text v-if="loadingMore">加载中…</text>
+      <text v-else-if="hasMore" @click="load(false)">加载更多</text>
+      <text v-else>没有更多了</text>
+    </view>
   </view>
 </template>
 
@@ -142,13 +147,17 @@ import {
   formatVideoElapsed,
   formatVideoPoints,
   mergeProductionRecords,
+  isTalkingJob,
   videoHeadline,
   videoPixelSize,
   videoSpecParts,
   videoStatusLabel,
   videoStyleName,
-  videoStyleTagNames
+  videoStyleTagNames,
+  pickNextProductionRecord
 } from '../../utils/mp-video-form.mjs'
+
+const PAGE_SIZE = 10
 
 export default {
   mixins: [internalPageMixin],
@@ -158,6 +167,15 @@ export default {
       regeneratingId: '',
       playingVideoId: '',
       loading: false,
+      loadingMore: false,
+      hasMore: false,
+      contentPage: 0,
+      videoPage: 0,
+      contentHasMore: false,
+      videoHasMore: false,
+      videoPaged: true,
+      contentQueue: [],
+      videoQueue: [],
       filters: [
         { value: '', label: '全部' },
         { value: '装修家居', label: '装修家居' },
@@ -174,10 +192,16 @@ export default {
   onHide() {
     this.pausePlayingVideo()
   },
+  onReachBottom() {
+    this.load(false)
+  },
   methods: {
     thumbUrl,
     isVideo(item) {
       return item && item.record_kind === 'video'
+    },
+    isTalking(item) {
+      return isTalkingJob(item)
     },
     recordKey(item) {
       return this.isVideo(item) ? `video-${item.id}` : `content-${item.task_id || item.id}`
@@ -337,36 +361,103 @@ export default {
     },
     changeFilter(value) {
       this.serviceEntry = value
-      this.load()
+      this.load(true)
     },
-    async load() {
-      this.playingVideoId = ''
-      this.loading = true
+    async load(reset = true) {
+      if (!reset && (this.loading || this.loadingMore || !this.hasMore)) return
+      if (reset) {
+        this.playingVideoId = ''
+        this.loading = true
+        this.loadingMore = false
+        this.hasMore = false
+        this.contentPage = 0
+        this.videoPage = 0
+        this.contentHasMore = this.serviceEntry !== '视频生产'
+        this.videoHasMore = this.serviceEntry === '' || this.serviceEntry === '视频生产'
+        this.videoPaged = true
+        this.contentQueue = []
+        this.videoQueue = []
+        this.items = []
+      } else {
+        this.loadingMore = true
+      }
       try {
-        if (this.serviceEntry === '视频生产') {
-          const data = await mpVideoApi.listJobs()
-          this.items = mergeProductionRecords([], data.jobs || [])
-          return
-        }
-        if (this.serviceEntry === '装修家居' || this.serviceEntry === '好评笔记') {
-          const data = await mpContentApi.list({
-            service_entry: this.serviceEntry,
-            page: 1,
-            page_size: 50
-          })
-          this.items = mergeProductionRecords(data.items || [], [])
-          return
-        }
-        const [contentData, videoData] = await Promise.all([
-          mpContentApi.list({ page: 1, page_size: 50 }),
-          mpVideoApi.listJobs().catch(() => ({ jobs: [] }))
-        ])
-        this.items = mergeProductionRecords(contentData.items || [], videoData.jobs || [])
+        const next = await this.fetchNextPage()
+        this.items = reset ? next : this.items.concat(next)
       } catch (error) {
         uni.showToast({ title: errorMessage(error), icon: 'none' })
       } finally {
         this.loading = false
+        this.loadingMore = false
       }
+    },
+    async fetchNextPage() {
+      if (this.serviceEntry === '视频生产') return this.fetchVideoPage()
+      if (this.serviceEntry === '装修家居' || this.serviceEntry === '好评笔记') return this.fetchContentPage()
+      return this.fetchMergedPage()
+    },
+    async fetchContentPage() {
+      this.contentPage += 1
+      const params = { page: this.contentPage, page_size: PAGE_SIZE }
+      if (this.serviceEntry) params.service_entry = this.serviceEntry
+      const data = await mpContentApi.list(params)
+      const rows = mergeProductionRecords((data.items || []).slice(0, PAGE_SIZE), [])
+      const total = Number(data.total || 0)
+      this.hasMore = this.contentPage * PAGE_SIZE < total
+      return rows
+    },
+    takeVideoJobs(data) {
+      const jobs = data.jobs || []
+      if (Object.prototype.hasOwnProperty.call(data, 'has_more')) {
+        this.videoPaged = true
+        return { jobs: jobs.slice(0, PAGE_SIZE), hasMore: Boolean(data.has_more) }
+      }
+      this.videoPaged = false
+      return { jobs: jobs.slice(0, PAGE_SIZE), hasMore: jobs.length > PAGE_SIZE, rest: jobs.slice(PAGE_SIZE) }
+    },
+    async fetchVideoPage() {
+      if (!this.videoPaged && this.videoQueue.length) {
+        const jobs = this.videoQueue.splice(0, PAGE_SIZE)
+        this.hasMore = this.videoQueue.length > 0
+        return mergeProductionRecords([], jobs)
+      }
+      this.videoPage += 1
+      const data = await mpVideoApi.listJobs('', '', { page: this.videoPage, page_size: PAGE_SIZE })
+      const page = this.takeVideoJobs(data)
+      if (!this.videoPaged) this.videoQueue = page.rest || []
+      this.hasMore = page.hasMore
+      return mergeProductionRecords([], page.jobs)
+    },
+    async fetchMergedPage() {
+      const page = []
+      while (page.length < PAGE_SIZE) {
+        if (!this.contentQueue.length && this.contentHasMore) {
+          this.contentPage += 1
+          const data = await mpContentApi.list({ page: this.contentPage, page_size: PAGE_SIZE })
+          this.contentQueue = this.contentQueue.concat(data.items || [])
+          this.contentHasMore = this.contentPage * PAGE_SIZE < Number(data.total || 0)
+        }
+        if (!this.videoQueue.length && this.videoHasMore) {
+          this.videoPage += 1
+          try {
+            const data = await mpVideoApi.listJobs('', '', { page: this.videoPage, page_size: PAGE_SIZE })
+            const pageJobs = this.takeVideoJobs(data)
+            this.videoQueue = this.videoQueue.concat(this.videoPaged ? pageJobs.jobs : pageJobs.jobs.concat(pageJobs.rest || []))
+            this.videoHasMore = this.videoPaged ? pageJobs.hasMore : false
+          } catch (error) {
+            this.videoHasMore = false
+            if (!this.contentQueue.length && !page.length) throw error
+          }
+        }
+        const nextKind = pickNextProductionRecord(this.contentQueue[0], this.videoQueue[0])
+        if (!nextKind) break
+        if (nextKind === 'content') page.push(...mergeProductionRecords([this.contentQueue.shift()], []))
+        else page.push(...mergeProductionRecords([], [this.videoQueue.shift()]))
+      }
+      this.hasMore =
+        page.length === PAGE_SIZE &&
+        Boolean(this.contentQueue.length || this.videoQueue.length || this.contentHasMore || this.videoHasMore)
+      return page
     },
     open(item) {
       const taskId = this.taskIdOf(item)
@@ -380,18 +471,19 @@ export default {
     },
     openVideo(item) {
       if (!item || !item.id) return
+      this.pausePlayingVideo()
       uni.navigateTo({
         url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(item.id)}`
       })
-      uni.navigateTo({ url: `/subpages/generate/video-detail?job_id=${encodeURIComponent(item.id)}` })
     },
     async retryVideo(item) {
       if (!item || !item.id || this.regeneratingId) return
       this.regeneratingId = item.id
       try {
-        await mpVideoApi.regenerateJob(item.id)
+        if (this.isTalking(item)) await mpVideoApi.regenerateTalkingJob(item.id)
+        else await mpVideoApi.regenerateJob(item.id)
         uni.showToast({ title: '已重新提交', icon: 'success' })
-        await this.load()
+        await this.load(true)
       } catch (error) {
         uni.showToast({ title: errorMessage(error), icon: 'none' })
       } finally {
@@ -613,5 +705,11 @@ export default {
 }
 .action-btn.disabled {
   opacity: 0.6;
+}
+.list-footer {
+  text-align: center;
+  color: #8a817c;
+  font-size: 13px;
+  padding: 8px 0 16px;
 }
 </style>

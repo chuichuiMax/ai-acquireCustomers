@@ -53,6 +53,7 @@
             class="case-thumb"
             :src="item.url"
             mode="aspectFill"
+            lazy-load
             @click="previewCaseImages(index)"
           />
         </view>
@@ -107,12 +108,28 @@
       <view class="card">
         <text class="section-title">视频</text>
         <video
-          v-if="playbackUrl"
+          v-if="playbackUrl && videoPlaying"
+          id="detail-video"
           class="player"
           :src="playbackUrl"
           controls
+          autoplay
           object-fit="contain"
         />
+        <view
+          v-else-if="playbackUrl"
+          class="player player-poster"
+          @click="playVideo"
+        >
+          <image
+            v-if="videoPosterUrl"
+            class="player-poster-image"
+            :src="videoPosterUrl"
+            mode="aspectFill"
+            lazy-load
+          />
+          <text class="player-play">播放</text>
+        </view>
         <text v-else class="muted">{{ videoPlaceholder }}</text>
         <view class="actions">
           <view v-if="canReuseParams" class="action-btn ghost" @click="reuseParams">复用参数</view>
@@ -162,6 +179,7 @@ export default {
       loading: false,
       acting: false,
       coverRetrying: false,
+      videoPlaying: false,
       pollTimer: null
     }
   },
@@ -282,6 +300,11 @@ export default {
       const url = this.job && this.job.result && this.job.result.playback_url
       return url ? mediaUrl(url) : ''
     },
+    videoPosterUrl() {
+      if (this.coverPreviewUrl) return this.coverPreviewUrl
+      const first = this.caseImages[0]
+      return (first && first.url) || ''
+    },
     videoPlaceholder() {
       const status = String((this.job && this.job.status) || '').toLowerCase()
       if (status === 'failed') return '视频生成失败'
@@ -318,8 +341,17 @@ export default {
   },
   onUnload() {
     this.stopPoll()
+    this.videoPlaying = false
   },
   methods: {
+    playVideo() {
+      if (!this.playbackUrl) return
+      this.videoPlaying = true
+      this.$nextTick(() => {
+        const ctx = uni.createVideoContext('detail-video', this)
+        if (ctx && ctx.play) ctx.play()
+      })
+    },
     previewCaseImages(index) {
       const urls = this.caseImages.map((item) => item.url)
       if (!urls.length) return
@@ -336,15 +368,19 @@ export default {
         `${pad(date.getHours())}:${pad(date.getMinutes())}`
       )
     },
+    jobStillBusy() {
+      const status = String((this.job && this.job.status) || '').toLowerCase()
+      const coverStatus = String((this.job && this.job.result && this.job.result.cover && this.job.result.cover.status) || '')
+      return (
+        ['preparing', 'queued', 'running'].includes(status) ||
+        ['queued', 'running', 'saving'].includes(coverStatus)
+      )
+    },
     startPoll() {
       this.stopPoll()
+      if (!this.jobStillBusy()) return
       this.pollTimer = setInterval(() => {
-        const status = String((this.job && this.job.status) || '').toLowerCase()
-        const coverStatus = String((this.job && this.job.result && this.job.result.cover && this.job.result.cover.status) || '')
-        const busy =
-          ['preparing', 'queued', 'running'].includes(status) ||
-          ['queued', 'running', 'saving'].includes(coverStatus)
-        if (!busy) {
+        if (!this.jobStillBusy()) {
           this.stopPoll()
           return
         }
@@ -554,6 +590,7 @@ export default {
 }
 .cover {
   width: 100%;
+  min-height: 180px;
   border-radius: 10px;
   background: #eee;
 }
@@ -572,6 +609,32 @@ export default {
   height: 220px;
   background: #111;
   border-radius: 10px;
+}
+.player-poster {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.player-poster-image {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 220px;
+}
+.player-play {
+  position: relative;
+  min-width: 72px;
+  height: 36px;
+  line-height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
 }
 .muted {
   color: #8a817c;
